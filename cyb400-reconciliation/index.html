@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="CYB 400 Week 1 optional practice game: you are the controller loop. Learn Kubernetes declarative reconciliation.">
+<title>Control Loop: You Are the Controller | CYB 400 Week 1 Practice</title>
+<style>
+  :root{
+    --bg:#07111f; --panel:#0d1b2d; --panel2:#10243a;
+    --ink:#eaf3ff; --muted:#a9bdd3;
+    --blue:#58a6ff; --cyan:#34d6ff; --green:#48d597; --yellow:#ffd166; --red:#ff6b6b; --purple:#b99cff;
+    --border:rgba(255,255,255,.14); --shadow:0 18px 45px rgba(0,0,0,.28);
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; color:var(--ink); line-height:1.55;
+    font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background:
+      radial-gradient(circle at 20% 0%, rgba(52,214,255,.13), transparent 32%),
+      radial-gradient(circle at 85% 12%, rgba(185,156,255,.12), transparent 26%),
+      var(--bg);
+    min-height:100vh;
+  }
+  code, pre, .mono{font-family:var(--mono)}
+  a{color:var(--cyan)}
+  .skip{position:absolute;left:-999px;top:8px;background:var(--cyan);color:#04101d;padding:8px 12px;border-radius:8px;z-index:50}
+  .skip:focus{left:12px}
+  .topbar{position:relative;z-index:20;backdrop-filter:blur(16px);background:rgba(7,17,31,.85);border-bottom:1px solid var(--border)}
+  .nav{max-width:1180px;margin:auto;padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800}
+  .hex{width:32px;height:32px;display:grid;place-items:center;background:linear-gradient(135deg,var(--blue),var(--cyan));clip-path:polygon(25% 6%,75% 6%,100% 50%,75% 94%,25% 94%,0 50%);color:#04101d;font-weight:900}
+  .brand small{display:block;font-weight:600;color:var(--muted);font-size:.78rem}
+  .pill{border:1px solid rgba(255,209,102,.35);color:var(--yellow);background:rgba(255,209,102,.08);border-radius:999px;padding:4px 10px;font-size:.82rem;font-weight:700}
+  .shell{max-width:1180px;margin:auto;padding:18px 18px 60px}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(52,214,255,.25);color:var(--cyan);background:rgba(52,214,255,.07);border-radius:999px;padding:5px 11px;font-size:.84rem;font-weight:700}
+  h1{font-size:clamp(2.1rem,5.5vw,4rem);line-height:1;letter-spacing:-.04em;margin:16px 0 14px}
+  h2{font-size:1.45rem;margin:.2rem 0 .6rem;letter-spacing:-.01em}
+  h3{margin:.1rem 0 .5rem;font-size:1.05rem}
+  .gradient{background:linear-gradient(90deg,#fff,var(--cyan),var(--purple));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{max-width:780px;font-size:1.08rem;color:var(--muted)}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.022));border:1px solid var(--border);border-radius:18px;padding:18px;box-shadow:var(--shadow)}
+  .grid{display:grid;gap:14px}
+  .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  button{font:inherit}
+  .btn{border:1px solid var(--border);background:rgba(255,255,255,.06);color:var(--ink);padding:11px 16px;border-radius:12px;font-weight:750;cursor:pointer;min-height:44px}
+  .btn:hover{background:rgba(255,255,255,.11)}
+  .btn.primary{background:linear-gradient(135deg,var(--blue),var(--cyan));color:#04111f;border:none}
+  .btn:disabled{opacity:.55;cursor:not-allowed}
+  :focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+  [tabindex="-1"]:focus{outline:none}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .muted{color:var(--muted)}
+  .small{font-size:.88rem}
+  [hidden]{display:none !important}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  /* HUD */
+  .hud{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .hud .stat{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:6px 12px;font-size:.92rem}
+  .hud .stat b{color:var(--cyan)}
+  .progress{flex:1 1 160px;height:10px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden;min-width:120px}
+  .progress > div{height:100%;background:linear-gradient(90deg,var(--blue),var(--cyan));width:0;transition:width .3s}
+  .dots{display:flex;gap:6px}
+  .dots span{width:12px;height:12px;border-radius:50%;border:2px solid var(--muted)}
+  .dots span.done{background:var(--green);border-color:var(--green)}
+  .dots span.now{border-color:var(--cyan);background:rgba(52,214,255,.35)}
+
+  .round-head{margin-bottom:12px}
+  .event{border-left:4px solid var(--yellow);background:rgba(255,209,102,.07);padding:10px 14px;border-radius:10px;margin:10px 0 0}
+  .event b{color:var(--yellow)}
+
+  .states{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px;align-items:start}
+  .states > *{min-width:0}
+  .desired{border-top:4px solid var(--purple)}
+  .actual{border-top:4px solid var(--cyan)}
+  .desired pre{margin:0;white-space:pre;overflow:auto;font-size:.86rem;background:#081423;border:1px solid var(--border);border-radius:10px;padding:10px;color:#dbe9fb}
+  .k{color:var(--purple)} .s{color:var(--green)} .c{color:#7f95ad}
+  .store{font-size:.82rem;color:var(--muted);margin-top:8px}
+
+  .nodes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
+  .node{border:1px dashed rgba(255,255,255,.22);border-radius:12px;padding:8px;min-height:92px;background:rgba(255,255,255,.02)}
+  .node.notready{border-color:var(--red);background:rgba(255,107,107,.06)}
+  .node h4{margin:0 0 6px;font-size:.82rem;font-weight:700;color:var(--muted);display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+  .tag{font-size:.72rem;border-radius:6px;padding:1px 6px;font-weight:700;border:1px solid transparent}
+  .tag.ok{color:var(--green);border-color:rgba(72,213,151,.5)}
+  .tag.bad{color:#ffb3b3;border-color:rgba(255,107,107,.6)}
+  .pod{display:block;width:100%;text-align:left;border-radius:10px;padding:6px 8px;margin:5px 0;border:1px solid var(--border);background:var(--panel2);color:var(--ink);font-size:.8rem;line-height:1.3}
+  button.pod{cursor:pointer}
+  button.pod:hover{border-color:var(--cyan)}
+  button.pod[aria-pressed="true"]{border-color:var(--yellow);box-shadow:0 0 0 2px rgba(255,209,102,.45)}
+  .pod .nm{font-family:var(--mono);font-weight:700;display:block;word-break:break-all}
+  .pod .st{display:inline-flex;align-items:center;gap:4px;font-weight:700;margin-top:2px}
+  .pod .lb{display:block;color:var(--muted);font-family:var(--mono);font-size:.74rem}
+  .pod .own{display:block;color:var(--muted);font-size:.72rem}
+  .st.run{color:var(--green)} .st.pend{color:var(--yellow)} .st.crash,.st.failed{color:#ffb3b3} .st.unk{color:var(--purple)} .st.term{color:var(--muted)}
+  .orphan{border-style:dashed;border-color:rgba(185,156,255,.7)}
+  .unsched{border:1px dashed rgba(255,209,102,.5);border-radius:12px;padding:8px;margin-top:10px}
+  .unsched h4{margin:0 0 4px;font-size:.82rem;color:var(--yellow)}
+  .unsched .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+  .svc{margin-top:10px;border:1px solid var(--border);border-radius:12px;padding:8px 10px;font-size:.86rem;background:rgba(255,255,255,.02)}
+  .svc b{font-family:var(--mono)}
+  .ep-ok{color:var(--green);font-weight:700} .ep-bad{color:#ffb3b3;font-weight:700}
+  .counts{font-size:.84rem;color:var(--muted);margin-top:8px}
+
+  .terminal{background:#050c17;max-width:100%;border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-family:var(--mono);font-size:.8rem;white-space:pre;overflow:auto;margin-top:12px;color:#d5e6fa;min-height:3em}
+  .terminal .p{color:var(--green)}
+
+  .actions{margin-top:14px}
+  fieldset{border:0;padding:0;margin:0}
+  legend{font-weight:800;font-size:1.08rem;margin-bottom:8px;padding:0}
+  .choices{display:grid;gap:8px}
+  .choice{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;border:1px solid var(--border);background:var(--panel);color:var(--ink);border-radius:12px;padding:11px 13px;cursor:pointer;min-height:48px}
+  .choice:hover:not(:disabled){border-color:var(--cyan);background:var(--panel2)}
+  .choice:disabled{cursor:default;opacity:.6}
+  .choice .key{flex:0 0 auto;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-weight:800;background:rgba(88,166,255,.15);border:1px solid rgba(88,166,255,.35);color:var(--ink);font-size:.85rem}
+  .choice .cmd{font-family:var(--mono);font-size:.9rem;display:block}
+  .choice .desc{display:block;color:var(--muted);font-size:.9rem}
+  .choice.wrong{border-color:var(--red);opacity:1}
+  .choice.right{border-color:var(--green);opacity:1}
+  .choice.tried{opacity:.75}
+
+  .feedback{margin-top:14px;border-radius:14px;padding:14px 16px;border:1px solid var(--border)}
+  .feedback.good{border-color:rgba(72,213,151,.6);background:rgba(72,213,151,.08)}
+  .feedback.bad{border-color:rgba(255,107,107,.6);background:rgba(255,107,107,.08)}
+  .feedback.info{border-color:rgba(88,166,255,.5);background:rgba(88,166,255,.07)}
+  .feedback h3{display:flex;gap:8px;align-items:center}
+  .feedback p{margin:.35rem 0}
+  .learn{margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
+  .learn strong{color:var(--cyan)}
+
+  .log{margin-top:14px}
+  .log ol{margin:.3rem 0 0;padding-left:1.3rem;font-size:.88rem;color:var(--muted)}
+  .log li b{color:var(--ink)}
+
+  .roles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+  .role{border:1px solid var(--border);border-radius:14px;padding:12px;background:var(--panel)}
+  .role b{color:var(--cyan)}
+  kbd{font-family:var(--mono);border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:0 6px;background:rgba(255,255,255,.06);font-size:.85em}
+  footer{max-width:1180px;margin:auto;padding:0 18px 30px;color:var(--muted);font-size:.82rem}
+  .end-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+  .end-grid > *{min-width:0}
+  .takeaways{margin:0;padding-left:1.2rem}
+  .takeaways li{margin:.35rem 0}
+  .score-big{font-size:2.4rem;font-weight:900;letter-spacing:-.03em}
+  @media (max-width:860px){
+    .states,.end-grid{grid-template-columns:1fr}
+    .roles{grid-template-columns:1fr}
+  }
+  @media (max-width:520px){
+    .nodes{grid-template-columns:1fr}
+    .shell{padding:14px 12px 50px}
+    .card{padding:14px}
+    .g2,.g3{grid-template-columns:1fr}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important} html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="nav">
+    <div class="brand"><div class="hex" aria-hidden="true">K</div><div>Control Loop<small>CYB 400 · Week 1 · Declarative Model &amp; Reconciliation</small></div></div>
+    <div class="row">
+      <span class="pill">Optional · ungraded practice</span>
+      <button class="btn small" id="btn-restart-top" type="button" hidden>Restart</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="shell" tabindex="-1">
+
+<!-- ============ START ============ -->
+<section id="screen-start" aria-labelledby="start-title">
+  <span class="eyebrow">Week 1 practice game · Kubernetes v1.37 · about 10–15 minutes</span>
+  <h1 id="start-title">Declare the goal.<br><span class="gradient">You close the gap.</span></h1>
+  <p class="lead">You are the <strong>controller loop</strong>. Each shift, something knocks the <em>storefront</em> app away from its desired state: a container crashes, a node goes NotReady, someone edits a Pod by hand, labels drift. Read the desired state, compare it with what is actually running, and choose what the control plane should do. Every choice shows its consequence right away.</p>
+  <div class="roles">
+    <div class="role"><b>API server + etcd</b><br><span class="small muted">Stores desired state (<code>spec</code>). Controllers never talk to each other directly; they read and write through the API server.</span></div>
+    <div class="role"><b>Controllers</b><br><span class="small muted">The Deployment and ReplicaSet controllers compare desired with actual and create or delete objects until they match.</span></div>
+    <div class="role"><b>Scheduler + kubelet</b><br><span class="small muted">The scheduler picks a node for each new Pod. The kubelet on that node pulls the image, starts the containers, and restarts crashed ones.</span></div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h2>How to play</h2>
+    <ul>
+      <li>There are <strong>6 shifts</strong>. In each, read the <strong>event</strong>, the <strong>desired state</strong>, and the <strong>actual state</strong>, then pick an action.</li>
+      <li>A wrong choice shows what would really happen and costs one <strong>stability point</strong>. You can try again. Stability is just for fun; nothing is graded or recorded.</li>
+      <li><strong>Keyboard:</strong> press <kbd>1</kbd>–<kbd>5</kbd> to choose an action, or <kbd>Tab</kbd> to move and <kbd>Enter</kbd>/<kbd>Space</kbd> to select. Press <kbd>Enter</kbd> on <em>Continue</em> for the next shift.</li>
+      <li><strong>Touch or mouse:</strong> tap an action. In some shifts you can also tap a Pod to inspect it.</li>
+      <li>No sound, no login, and nothing is saved or sent anywhere. Refreshing starts over.</li>
+    </ul>
+    <div class="row">
+      <button class="btn primary" id="btn-start" type="button">Start shift 1</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ GAME ============ -->
+<section id="screen-game" aria-labelledby="round-title" hidden>
+  <div class="hud">
+    <div class="stat" id="hud-round">Shift 1 of 6</div>
+    <div class="progress" role="progressbar" aria-label="Game progress" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0"><div id="hud-bar"></div></div>
+    <div class="dots" id="hud-dots" aria-hidden="true"></div>
+    <div class="stat">Stability: <b id="hud-score">100</b></div>
+  </div>
+
+  <div class="round-head">
+    <span class="eyebrow" id="round-kicker">Shift 1</span>
+    <h2 id="round-title" tabindex="-1">Round title</h2>
+    <p id="round-brief" class="muted" style="margin:.2rem 0"></p>
+    <div class="event" id="round-event"></div>
+  </div>
+
+  <div class="states">
+    <div class="card desired" aria-labelledby="desired-h">
+      <h3 id="desired-h">Desired state <span class="small muted">(spec, stored by the API server)</span></h3>
+      <pre id="desired-yaml" aria-label="Desired state manifest"></pre>
+      <div class="store" id="desired-note"></div>
+    </div>
+    <div class="card actual" aria-labelledby="actual-h">
+      <h3 id="actual-h">Actual state <span class="small muted">(what exists now)</span></h3>
+      <div id="cluster"></div>
+      <div class="terminal" id="terminal" aria-label="Simulated kubectl output"></div>
+    </div>
+  </div>
+  <div id="pod-detail" class="feedback info" hidden aria-live="polite"></div>
+
+  <div class="card actions">
+    <fieldset>
+      <legend id="prompt">What should happen?</legend>
+      <div class="choices" id="choices"></div>
+    </fieldset>
+    <div id="feedback" class="feedback" hidden tabindex="-1"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" id="btn-next" type="button" hidden>Continue</button>
+    </div>
+  </div>
+
+  <details class="card log">
+    <summary><strong>Shift log</strong> <span class="muted small">(what happened so far)</span></summary>
+    <ol id="log"></ol>
+  </details>
+</section>
+
+<!-- ============ END ============ -->
+<section id="screen-end" aria-labelledby="end-title" hidden>
+  <span class="eyebrow">Shift report</span>
+  <h1 id="end-title" tabindex="-1">The loop <span class="gradient">converged.</span></h1>
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div><div class="muted small">Stability remaining (for fun, not a grade)</div><div class="score-big" id="end-score">100</div></div>
+      <div><div class="muted small">Shifts solved on the first try</div><div class="score-big" id="end-first">0 / 6</div></div>
+    </div>
+    <p id="end-msg" class="muted"></p>
+  </div>
+
+  <div class="end-grid" style="margin-top:14px">
+    <div class="card">
+      <h2>What you practiced</h2>
+      <ul class="takeaways">
+        <li><strong>Desired state lives in the API server</strong>, which stores it in etcd. Controllers read it from there.</li>
+        <li><strong>Controllers compare desired and actual state and act</strong> on the difference, over and over. They react to the current gap, not to who caused it.</li>
+        <li><strong>Manual changes to managed Pods get reverted.</strong> Delete a Pod and the ReplicaSet controller makes a new one. Change a Pod's labels and it stops counting, so a replacement appears.</li>
+        <li><strong>The scheduler places Pods and the kubelet runs them.</strong> A new Pod is Pending until it is bound to a node; the kubelet then starts it and restarts crashed containers.</li>
+        <li><strong>Imperative fixes get overwritten</strong> when the declared state is applied again. Controllers follow the live <code>spec</code>, and <code>kubectl apply</code> (or a GitOps sync) resets the live <code>spec</code> to the manifest.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Now watch it happen for real</h2>
+      <p class="small muted">In Lab L1 you use two terminals. Use the namespace and names from the lab.</p>
+      <div class="terminal" aria-label="Commands to try in the lab"><span class="p"># Terminal 2: watch controllers repair drift</span>
+kubectl get deploy,rs,pods -w
+
+<span class="p"># Terminal 1: create drift by deleting the Pods</span>
+kubectl delete pod -l app=storefront --wait=false
+
+<span class="p"># Read what each controller decided, in time order</span>
+kubectl describe pod &lt;new-pod-name&gt;
+kubectl describe rs -l app=storefront
+kubectl get events --sort-by=.lastTimestamp</div>
+      <p class="small">In <code>-w</code> output, look for the deleted Pod going <code>Terminating</code> and a <strong>new Pod with a different name</strong> going <code>Pending</code> → <code>ContainerCreating</code> → <code>Running</code>. In <code>describe</code>, look for <code>Controlled By: ReplicaSet/…</code>, then events such as <code>SuccessfulCreate</code> (ReplicaSet controller), <code>Scheduled</code> (scheduler), and <code>Pulling</code>, <code>Created</code>, <code>Started</code> (kubelet).</p>
+      <p class="small muted">Try explaining one event from this game using only what the watch output and <code>describe</code> show. That is the evidence habit Week 1 builds.</p>
+    </div>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <button class="btn primary" id="btn-replay" type="button">Play again</button>
+  </div>
+</section>
+
+</main>
+<div id="live" class="sr" aria-live="polite" aria-atomic="true"></div>
+<footer>
+  Control Loop · optional, ungraded practice for CYB 400 Kubernetes Administration and Security · All names and output are synthetic and simplified for teaching. Facts follow Kubernetes v1.37 behavior; command output is illustrative, not captured from a cluster. Runs entirely in your browser: no login, no tracking, no data collected.
+</footer>
+
+<script>
+(function(){
+'use strict';
+window.__GA_READY__ = false;
+
+/* ---------- helpers to build cluster snapshots ---------- */
+const N = (name, ready=true) => ({name, ready});
+const P = (name, node, status, o={}) => Object.assign({name, node, status, app:'storefront', owner:'rs', ready: status==='Running'}, o);
+function snap(o){ return Object.assign({nodes:[N('worker-1'),N('worker-2'),N('worker-3')], unsched:[], pods:[], svc:{name:'storefront', selector:'storefront'}, replicas:3, rsName:'storefront-7d9f8', note:''}, o); }
+const base3 = () => [P('storefront-7d9f8-2xk9p','worker-1','Running'), P('storefront-7d9f8-m4t7q','worker-2','Running'), P('storefront-7d9f8-w8h2c','worker-3','Running')];
+
+/* ---------- rounds ---------- */
+const ROUNDS = [
+{
+  id:'boot', kicker:'Shift 1 · Bring-up', title:'Declared, but nothing is running yet',
+  brief:'A teammate applied the storefront manifest. kubectl reported success, but the app is not serving yet.',
+  event:'<b>Event:</b> <code>kubectl apply -f storefront.yaml</code> → <code>deployment.apps/storefront created</code>. The desired state is stored. No Pods exist yet.',
+  steps:[
+    { prompt:'The Deployment is stored. Which component acts next?', start: snap({pods:[]}),
+      choices:[
+        {id:'dep', label:'Deployment controller creates a ReplicaSet for the Pod template', ok:true,
+         result:'The Deployment controller sees a Deployment with no matching ReplicaSet and creates <code>storefront-7d9f8</code> with <code>replicas: 3</code>. Event: <code>ScalingReplicaSet</code>.',
+         after: s=>s},
+        {id:'sched', label:'Scheduler picks nodes for the Pods', ok:false,
+         result:'The scheduler only places Pods that already exist, and no Pods have been created. The Deployment controller has to create the ReplicaSet first.'},
+        {id:'kubelet', label:'kubelet on worker-1 starts three containers', ok:false,
+         result:'A kubelet only runs Pods that are already bound to its node. Nothing has been created or scheduled.'},
+        {id:'run', label:'Run <code>kubectl run storefront --image=…</code> three times to start the Pods by hand', ok:false,
+         result:'That skips the declared state. Bare Pods you create by hand are not owned by the ReplicaSet. They will not be replaced if they die, and they may not carry the labels the Service selects.'}
+      ],
+      learn:'<strong>Desired state lives in the API server</strong>, stored in etcd. A successful <code>apply</code> means the intent was accepted and stored, not that anything is running. The <strong>Deployment controller</strong> acts first by creating a ReplicaSet.'},
+    { prompt:'The ReplicaSet exists and wants 3 Pods. What happens next?', start: snap({pods:[]}),
+      choices:[
+        {id:'rs', label:'ReplicaSet controller creates 3 Pod objects', ok:true,
+         result:'The ReplicaSet controller counts 0 Pods matching <code>app=storefront</code> but wants 3, so it creates 3 Pods. They have no node yet, so they are <span class="mono">Pending</span>. Events: <code>SuccessfulCreate</code>.',
+         after: s=>{ s.unsched=[P('storefront-7d9f8-2xk9p',null,'Pending'),P('storefront-7d9f8-m4t7q',null,'Pending'),P('storefront-7d9f8-w8h2c',null,'Pending')]; return s; }},
+        {id:'dep2', label:'Deployment controller creates the 3 Pods itself', ok:false,
+         result:'No. The Deployment controller manages ReplicaSets, not Pods. The ReplicaSet controller is the one that creates and deletes Pods.'},
+        {id:'wait', label:'Nothing: the Pods appear on their own once the image is pulled', ok:false,
+         result:'No component pulls an image before a Pod object exists and is bound to a node. Something has to create the Pods first.'}
+      ],
+      learn:'The <strong>ReplicaSet controller</strong> compares <code>spec.replicas</code> with the number of Pods matching its selector and creates or deletes Pods to close the gap.'},
+    { prompt:'Three Pods are Pending with no node. What happens next?',
+      start: snap({unsched:[P('storefront-7d9f8-2xk9p',null,'Pending'),P('storefront-7d9f8-m4t7q',null,'Pending'),P('storefront-7d9f8-w8h2c',null,'Pending')]}),
+      choices:[
+        {id:'bind', label:'Scheduler binds each Pod to a node; the kubelet on that node starts it', ok:true,
+         result:'The scheduler picks a node for each Pod and writes a Binding. Each node\'s kubelet sees its new Pods, pulls the image, starts the containers, and reports status. The Pods become <span class="mono">Running</span> and Ready, and the Service gets endpoints.',
+         after: s=>{ s.unsched=[]; s.pods=base3(); return s; }},
+        {id:'rsbind', label:'ReplicaSet controller assigns each Pod to a node', ok:false,
+         result:'No. The ReplicaSet controller creates Pods with an empty <code>spec.nodeName</code>. Choosing the node is the scheduler\'s job.'},
+        {id:'kubeletpick', label:'Each kubelet claims whichever Pending Pods it wants', ok:false,
+         result:'No. A kubelet only runs Pods that have been bound to its own node. It does not pick from unscheduled Pods.'}
+      ],
+      learn:'<strong>The scheduler places Pods and the kubelet runs them.</strong> After this, the chain is complete: Deployment → ReplicaSet → Pods → node binding → running containers.'}
+  ]
+},
+{
+  id:'crash', kicker:'Shift 2 · Crash', title:'A container crashes',
+  brief:'The app had a bug and one container exited with an error. Watch who reacts.',
+  event:'<b>Event:</b> the container in <code>storefront-7d9f8-m4t7q</code> on worker-2 exited with code 1.',
+  steps:[{
+    prompt:'One container crashed. What brings the app back to 3 healthy Pods?',
+    start: snap({pods:[P('storefront-7d9f8-2xk9p','worker-1','Running'),P('storefront-7d9f8-m4t7q','worker-2','CrashLoopBackOff',{ready:false}),P('storefront-7d9f8-w8h2c','worker-3','Running')]}),
+    choices:[
+      {id:'letkubelet', label:'Let the kubelet restart the container in the same Pod', ok:true,
+       result:'Pods in a Deployment use <code>restartPolicy: Always</code>, so the kubelet on worker-2 restarts the container in the same Pod, waiting longer between attempts if it keeps failing. Once the app stops failing (or after the backoff), the container starts and the Pod is Ready again. The Pod keeps its name; its RESTARTS count goes up.',
+       after: s=>{ s.pods=base3(); s.pods[1].restarts=1; return s; }},
+      {id:'rspod', label:'ReplicaSet controller deletes the Pod and creates a new one', ok:false,
+       result:'The Pod still exists and still matches the selector, so the ReplicaSet controller counts 3 Pods and does nothing. Restarting a crashed container inside an existing Pod is the kubelet\'s job.',
+       after: s=>s},
+      {id:'delete', label:'Delete the crashing Pod by hand', ok:false,
+       result:'The Pod is gone, so now the ReplicaSet controller does create a replacement, and it starts fine. But you did the kubelet\'s job by hand, and you threw away the crashed container\'s logs (<code>kubectl logs --previous</code>) that would explain the crash.',
+       after: s=>{ s.pods=[P('storefront-7d9f8-2xk9p','worker-1','Running'),P('storefront-7d9f8-w8h2c','worker-3','Running'),P('storefront-7d9f8-q5n3v','worker-2','Running')]; return s; }, solvedAnyway:true},
+      {id:'rerun', label:'Start a replacement with <code>kubectl run fix-1 --image=…</code>', ok:false,
+       result:'<code>fix-1</code> runs, but it is a bare Pod with no owner and no <code>app=storefront</code> label. The crashed Pod still counts toward the ReplicaSet\'s 3, so nothing is cleaned up, and the Service does not send traffic to <code>fix-1</code>.',
+       after: s=>{ s.pods.push(P('fix-1','worker-1','Running',{app:'(none)',owner:'none'})); return s; }, resetView:true}
+    ],
+    learn:'A crashed <em>container</em> is restarted by the <strong>kubelet</strong> inside the same Pod. Controllers step in when a <em>Pod</em> disappears or stops matching, which is the next shift.'
+  }]
+},
+{
+  id:'deleted', kicker:'Shift 3 · Manual delete', title:'Someone deletes a Pod',
+  brief:'A colleague ran kubectl delete pod on one of the storefront Pods, thinking it was unused.',
+  event:'<b>Event:</b> <code>kubectl delete pod</code> removes the storefront Pod on worker-2. The Pod is gone.',
+  steps:[{
+    prompt:'Only 2 matching Pods exist, and the desired count is 3. What does the loop do?',
+    start: snap({pods:[P('storefront-7d9f8-2xk9p','worker-1','Running'),P('storefront-7d9f8-w8h2c','worker-3','Running')]}),
+    choices:[
+      {id:'replace', label:'ReplicaSet controller creates a replacement Pod; scheduler and kubelet bring it up', ok:true,
+       result:'The ReplicaSet controller sees 2 Pods matching <code>app=storefront</code> and wants 3, so it creates a new Pod, <code>storefront-7d9f8-p9r4t</code>. The scheduler binds it to worker-2 and the kubelet starts it. Nobody re-ran a command.',
+       after: s=>{ s.pods=[P('storefront-7d9f8-2xk9p','worker-1','Running'),P('storefront-7d9f8-w8h2c','worker-3','Running'),P('storefront-7d9f8-p9r4t','worker-2','Running')]; return s; }},
+      {id:'samename', label:'ReplicaSet controller recreates the deleted Pod with the same name', ok:false,
+       result:'Close, but replacement Pods get a new random suffix. That is why a Pod name is not a stable identity. Look for a <em>new</em> name in <code>kubectl get pods -w</code>.'},
+      {id:'manual', label:'Recreate the Pod by hand with <code>kubectl run</code>', ok:false,
+       result:'Too slow: the ReplicaSet controller already noticed the gap and created its replacement. Your hand-made Pod is extra, is not owned by the ReplicaSet, and is not removed by it.',
+       after: s=>{ s.pods=[P('storefront-7d9f8-2xk9p','worker-1','Running'),P('storefront-7d9f8-w8h2c','worker-3','Running'),P('storefront-7d9f8-p9r4t','worker-2','Running'),P('storefront-manual','worker-3','Running',{owner:'none',app:'(run=storefront-manual)'})]; return s; }, resetView:true},
+      {id:'scaledown', label:'Change the Deployment to <code>replicas: 2</code> so desired matches actual', ok:false,
+       result:'That changes the desired state to fit the accident. The storefront now runs with less capacity than intended, and the manifest in Git still says 3, so the next apply scales it back up.',
+       after: s=>{ s.replicas=2; return s; }, resetView:true},
+    ],
+    learn:'<strong>Manual changes to managed Pods get reverted.</strong> Controllers are level-based: they act on the current difference between desired and actual, whoever caused it.'
+  }]
+},
+{
+  id:'node', kicker:'Shift 4 · Node failure', title:'A node goes NotReady',
+  brief:'worker-2 lost contact with the control plane.',
+  event:'<b>Event:</b> node <code>worker-2</code> is <code>NotReady</code>. Its Pod is no longer Ready, and the node gets <code>NoExecute</code> taints for the node problem, so the scheduler will not place new Pods there.',
+  steps:[
+    { prompt:'worker-2 just became NotReady. What should you, the loop, do right now?',
+      start: snap({nodes:[N('worker-1'),N('worker-2',false),N('worker-3')], pods:[P('storefront-7d9f8-2xk9p','worker-1','Running'),P('storefront-7d9f8-m4t7q','worker-2','Unknown',{ready:false}),P('storefront-7d9f8-w8h2c','worker-3','Running')]}),
+      choices:[
+        {id:'wait', label:'Wait: Pods tolerate the NotReady taint for 300 s by default, then they are evicted', ok:true,
+         result:'By default, Pods tolerate <code>node.kubernetes.io/not-ready</code> and <code>unreachable</code> for 300 seconds. The wait passed, so the Pod on worker-2 is marked for eviction. It stays as a terminating object until the unreachable kubelet confirms deletion or an operator force-deletes it.',
+         after: s=>{ s.pods[1].status='Terminating'; s.pods[1].ready=false; return s; }},
+        {id:'instant', label:'Replace the Pod immediately; NotReady means the Pod is gone', ok:false,
+         result:'Not immediately. The Pod object still exists and still counts toward the ReplicaSet, so the controller does not create a fourth Pod yet. Kubernetes waits in case the node comes back quickly.'},
+        {id:'restart-node', label:'Restart the kubelet on worker-2 from inside the cluster', ok:false,
+         result:'Nothing in the control plane can restart a kubelet on a node it cannot reach. Node repair is an operator or infrastructure task; the controllers work around the failure instead.'}
+      ],
+      learn:'A node failure does not remove Pods instantly. The default <strong>300-second</strong> toleration gives a briefly unreachable node time to recover before its Pods are evicted.'},
+    { prompt:'The Pod on worker-2 is now terminating. How does the storefront get back to 3 available Pods?',
+      start: snap({nodes:[N('worker-1'),N('worker-2',false),N('worker-3')], pods:[P('storefront-7d9f8-2xk9p','worker-1','Running'),P('storefront-7d9f8-m4t7q','worker-2','Terminating',{ready:false}),P('storefront-7d9f8-w8h2c','worker-3','Running')]}),
+      choices:[
+        {id:'replace-elsewhere', label:'ReplicaSet controller creates a replacement; the scheduler places it on a Ready node', ok:true,
+         result:'A Pod that is terminating no longer counts toward the ReplicaSet, so the controller creates <code>storefront-7d9f8-t6v8n</code> right away, without waiting for the old Pod to disappear. The scheduler will not place it on the NotReady node, so it lands on worker-1, and that kubelet starts it. 3 Pods are Ready again.',
+         after: s=>{ s.pods=[P('storefront-7d9f8-2xk9p','worker-1','Running'),P('storefront-7d9f8-w8h2c','worker-3','Running'),P('storefront-7d9f8-t6v8n','worker-1','Running'),P('storefront-7d9f8-m4t7q','worker-2','Terminating',{ready:false})]; return s; }},
+        {id:'reschedule-same', label:'Move the same Pod object from worker-2 to worker-1', ok:false,
+         result:'Pods are never moved between nodes. <code>spec.nodeName</code> is set once by the binding. Recovery means a <em>new</em> Pod on another node.'},
+        {id:'kubelet-move', label:'The kubelet on worker-1 pulls the Pod over', ok:false,
+         result:'A kubelet only runs Pods bound to its own node. It cannot take over another node\'s Pods.'}
+      ],
+      learn:'Self-healing after a node failure is the same loop: the ReplicaSet controller replaces the missing Pod, the <strong>scheduler</strong> places it on a healthy node, and that node\'s <strong>kubelet</strong> runs it.'}
+  ]
+},
+{
+  id:'labels', kicker:'Shift 5 · Label drift', title:'A label changes, and a Pod drops out of the Service',
+  brief:'The Pods all look like they are running, but the Service now has one fewer endpoint.',
+  event:'<b>Event:</b> during an incident, someone ran <code>kubectl label pod storefront-7d9f8-w8h2c app=debug --overwrite</code> to “mark it for debugging”.',
+  steps:[{
+    prompt:'Look at the labels and the endpoints. What happens next?',
+    start: snap({pods:[P('storefront-7d9f8-2xk9p','worker-1','Running'),P('storefront-7d9f8-m4t7q','worker-2','Running'),P('storefront-7d9f8-w8h2c','worker-3','Running',{app:'debug'})]}),
+    choices:[
+      {id:'count', label:'ReplicaSet controller counts 2 matching Pods and creates a replacement from its template', ok:true,
+       result:'The relabeled Pod no longer matches <code>app=storefront</code>, so the ReplicaSet controller counts 2 and creates <code>storefront-7d9f8-h3k7d</code> with the template label. The relabeled Pod is now an orphan: it keeps running, but nothing manages it and the Service ignores it.',
+       after: s=>{ s.pods=[P('storefront-7d9f8-2xk9p','worker-1','Running'),P('storefront-7d9f8-m4t7q','worker-2','Running'),P('storefront-7d9f8-w8h2c','worker-3','Running',{app:'debug',owner:'orphan'}),P('storefront-7d9f8-h3k7d','worker-3','Running')]; return s; }},
+      {id:'relabel-back', label:'ReplicaSet controller changes the Pod\'s label back to <code>app=storefront</code>', ok:false,
+       result:'No. The ReplicaSet controller does not edit labels on existing Pods. It works by counting Pods that match its selector and creating or deleting Pods.'},
+      {id:'svc-change', label:'Change the Service selector to also match <code>app=debug</code>', ok:false,
+       result:'The endpoints come back, but by changing desired state instead of repairing the drift, and the Service would send traffic to a Pod someone marked for debugging. Meanwhile the ReplicaSet controller still sees only 2 matching Pods, so it creates a replacement anyway.',
+       after: s=>{ s.svc.selector='storefront or debug'; return s; }, resetView:true},
+      {id:'nothing', label:'Nothing: the Pod is still running, so the Service keeps using it', ok:false,
+       result:'The Service and the ReplicaSet both select Pods by label. A Pod labeled <code>app=debug</code> matches neither, so the EndpointSlice controller removes it from the Service\'s endpoints.'}
+    ],
+    learn:'Labels connect Pods to their ReplicaSet and to Services. Relabeling a managed Pod is drift: the controller replaces it, and the edited Pod is left behind as an <strong>orphan</strong> that an operator should clean up.'
+  }]
+},
+{
+  id:'imperative', kicker:'Shift 6 · Imperative fix', title:'A hotfix that does not stick',
+  brief:'During last night\'s traffic spike, someone scaled the Deployment by hand.',
+  event:'<b>Event:</b> at 02:10 someone ran <code>kubectl scale deployment/storefront --replicas=5</code>. At 08:00 the GitOps sync applies <code>storefront.yaml</code> from Git again.',
+  steps:[
+    { prompt:'It is 07:55. Five Pods are running. What are the controllers doing?',
+      start: snap({replicas:5, gitReplicas:3, pods:base3().concat([P('storefront-7d9f8-c2v6b','worker-1','Running'),P('storefront-7d9f8-z9x4m','worker-2','Running')])}),
+      choices:[
+        {id:'keep5', label:'Keeping 5 running: <code>kubectl scale</code> changed the live desired state', ok:true,
+         result:'Right. <code>kubectl scale</code> wrote <code>spec.replicas: 5</code> to the Deployment in the API server. The controllers faithfully keep 5 Pods running, because they follow the <em>live</em> spec, not Git.',
+         after: s=>s},
+        {id:'back3', label:'Scaling back to 3: controllers always enforce the manifest in Git', ok:false,
+         result:'No. Kubernetes controllers do not read Git. They read the live spec stored through the API server, which now says 5. Only a later apply or a GitOps sync compares Git with the live spec.'},
+        {id:'deleteextra', label:'Deleting the 2 extra Pods because they were not created from the manifest', ok:false,
+         result:'No. The controller created those Pods itself after the live spec changed to 5. It has no reason to delete them.'}
+      ],
+      learn:'Controllers reconcile toward the <strong>live</strong> desired state in the API server. An imperative command changes that live state, so it “works” until something reapplies the declared state.'},
+    { prompt:'At 08:00 the GitOps sync applies storefront.yaml (replicas: 3). What happens?',
+      start: snap({replicas:5, gitReplicas:3, pods:base3().concat([P('storefront-7d9f8-c2v6b','worker-1','Running'),P('storefront-7d9f8-z9x4m','worker-2','Running')])}),
+      choices:[
+        {id:'apply3', label:'The live spec goes back to 3, and the ReplicaSet controller removes 2 Pods', ok:true,
+         result:'The apply sets the live <code>spec.replicas</code> back to 3. The ReplicaSet controller now has 5 matching Pods and wants 3, so it deletes 2. The overnight fix is gone, and nobody was told.',
+         after: s=>{ s.replicas=3; s.pods=base3(); return s; }},
+        {id:'stay5', label:'Nothing: the manual scale was more recent, so it wins', ok:false,
+         result:'No. Apply does not compare timestamps. It sets the fields in the manifest, so <code>replicas</code> becomes 3 again.'},
+        {id:'git5', label:'Git is updated to 5 replicas to match the cluster', ok:false,
+         result:'No. Neither kubectl nor the controllers write back to Git. The drift is resolved in the cluster\'s direction, toward what Git declares.'}
+      ],
+      learn:'<strong>Imperative fixes get overwritten.</strong> To keep a change, put it in the declared manifest (for example in Git) so every apply keeps it.'}
+  ]
+}
+];
+
+/* ---------- state ---------- */
+let g;
+function fresh(){ return {round:0, step:0, score:100, firstTry:[], mistakesThisStep:0, solved:false, tried:new Set(), log:[], view:null, started:false}; }
+g = fresh();
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+
+function announce(t){ const l=$('live'); l.textContent=''; setTimeout(()=>{ l.textContent=t; }, 30); }
+
+function show(screen){
+  ['start','game','end'].forEach(s => $('screen-'+s).hidden = (s!==screen));
+  $('btn-restart-top').hidden = (screen!=='game');
+}
+
+/* ---------- rendering ---------- */
+function desiredYaml(s, r){
+  const rep = s.replicas;
+  let out = `<span class="c"># storefront.yaml (declared in Git: replicas: ${s.gitReplicas ?? 3})</span>\n`+
+    `<span class="k">kind:</span> Deployment\n<span class="k">metadata:</span>\n  <span class="k">name:</span> <span class="s">storefront</span>\n<span class="k">spec:</span>\n  <span class="k">replicas:</span> <span class="s">${rep}</span>\n  <span class="k">selector:</span>\n    <span class="k">matchLabels:</span>\n      <span class="k">app:</span> <span class="s">storefront</span>\n  <span class="k">template:</span>\n    <span class="k">metadata:</span>\n      <span class="k">labels:</span>\n        <span class="k">app:</span> <span class="s">storefront</span>\n---\n<span class="k">kind:</span> Service\n<span class="k">metadata:</span>\n  <span class="k">name:</span> <span class="s">storefront</span>\n<span class="k">spec:</span>\n  <span class="k">selector:</span>\n    <span class="k">app:</span> <span class="s">storefront</span>\n  <span class="k">ports:</span>\n  - <span class="k">port:</span> <span class="s">80</span>`;
+  return out;
+}
+
+const ST = {
+  Running:['run','●','Running'], Pending:['pend','◌','Pending'], CrashLoopBackOff:['crash','✖','CrashLoopBackOff'],
+  Unknown:['unk','?','Unknown'], Terminating:['term','◌','Terminating'], Failed:['failed','✖','Failed']
+};
+function podHtml(p, clickable){
+  const st = ST[p.status] || ST.Running;
+  const orphan = p.owner==='orphan' || p.owner==='none';
+  const statusText = p.status==='Running' && !p.ready ? 'Running, not Ready' : st[2];
+  const inner = `<span class="nm">${esc(p.name)}</span>`+
+    `<span class="st ${st[0]}"><span aria-hidden="true">${st[1]}</span> ${esc(statusText)}${p.restarts?` · ${p.restarts} restart`:''}</span>`+
+    `<span class="lb">${p.app.startsWith('(') ? esc(p.app.slice(1,-1)) : 'app='+esc(p.app)}</span>`+
+    (orphan?`<span class="own">${p.owner==='orphan'?'orphan: not managed':'no owner: bare Pod'}</span>`:'');
+  const cls = 'pod' + (orphan?' orphan':'');
+  return clickable ? `<button type="button" class="${cls}" data-pod="${esc(p.name)}" aria-pressed="false">${inner}</button>` : `<div class="${cls}">${inner}</div>`;
+}
+
+function endpoints(s){
+  if (s.svc.selector !== 'storefront') return s.pods.filter(p=>p.ready && (p.app==='storefront'||p.app==='debug')).map(p=>p.name);
+  return s.pods.filter(p=>p.ready && p.app==='storefront' && p.owner==='rs').map(p=>p.name);
+}
+
+function renderCluster(s){
+  let h = '<div class="nodes">';
+  for (const n of s.nodes){
+    const pods = s.pods.filter(p=>p.node===n.name);
+    h += `<div class="node${n.ready?'':' notready'}"><h4><span>${esc(n.name)}</span><span class="tag ${n.ready?'ok':'bad'}">${n.ready?'Ready':'NotReady'}</span></h4>`+
+      (pods.length? pods.map(p=>podHtml(p,true)).join('') : '<span class="small muted">no Pods</span>') + '</div>';
+  }
+  h += '</div>';
+  if (s.unsched.length){
+    h += `<div class="unsched"><h4>Not scheduled yet (no node assigned)</h4><div class="list">${s.unsched.map(p=>podHtml(p,true)).join('')}</div></div>`;
+  }
+  const eps = endpoints(s);
+  h += `<div class="svc">Service <b>${esc(s.svc.name)}</b> · selector <span class="mono">app=${esc(s.svc.selector)}</span> · endpoints: `+
+    (eps.length? `<span class="ep-ok">${eps.length} ready</span>` : `<span class="ep-bad">&lt;none&gt;</span>`) + '</div>';
+  const matching = s.pods.concat(s.unsched).filter(p=>p.app==='storefront' && p.owner==='rs' && p.status!=='Terminating').length;
+  h += `<div class="counts">ReplicaSet <span class="mono">${esc(s.rsName)}</span>: desired ${s.replicas} · Pods matching its selector: ${matching}. <span class="small">(Tap a Pod to inspect it.)</span></div>`;
+  $('cluster').innerHTML = h;
+  $('pod-detail').hidden = true;
+}
+
+function kubectlOut(s, cmd){
+  const all = s.pods.concat(s.unsched);
+  if (!cmd){
+    const ready = s.pods.filter(p=>p.ready && p.app==='storefront' && p.owner==='rs').length;
+    return `<span class="p">$</span> kubectl get deploy,rs,pods\nNAME                  READY   UP-TO-DATE   AVAILABLE\ndeployment/storefront  ${ready}/${s.replicas}     ${s.replicas}            ${ready}\n\nNAME                            DESIRED   CURRENT   READY\nreplicaset/${s.rsName}   ${s.replicas}         ${s.pods.filter(p=>p.app==='storefront'&&p.owner==='rs').length}         ${ready}\n\n` + podsTable(all);
+  }
+  return cmd;
+}
+function podsTable(all){
+  let t = 'NAME                          READY   STATUS             NODE\n';
+  if (!all.length) return t + '<none>';
+  for (const p of all){
+    const ready = p.ready ? '1/1' : '0/1';
+    t += (p.name).padEnd(30) + ready.padEnd(8) + p.status.padEnd(19) + (p.node||'<none>') + '\n';
+  }
+  return t.replace(/\n$/,'');
+}
+
+function renderDesired(s){
+  $('desired-yaml').innerHTML = desiredYaml(s);
+  $('desired-note').textContent = (s.gitReplicas!=null && s.gitReplicas!==s.replicas)
+    ? `Live spec in the API server: replicas ${s.replicas}. Git still declares replicas ${s.gitReplicas}.`
+    : 'Live spec in the API server, stored in etcd. It matches the manifest in Git.';
+}
+
+function renderStep(keepFocus){
+  const r = ROUNDS[g.round], st = r.steps[g.step];
+  g.view = clone(st.start);
+  $('round-kicker').textContent = r.kicker + (r.steps.length>1 ? ` · part ${g.step+1} of ${r.steps.length}` : '');
+  $('round-title').textContent = r.title;
+  $('round-brief').textContent = r.brief;
+  $('round-event').innerHTML = g.step===0 ? r.event : '<b>Continuing:</b> ' + (g.lastResultText || '');
+  $('prompt').textContent = st.prompt;
+  renderDesired(g.view); renderCluster(g.view);
+  $('terminal').innerHTML = kubectlOut(g.view);
+  const box = $('choices'); box.innerHTML = '';
+  st.choices.forEach((c,i)=>{
+    const b = document.createElement('button');
+    b.type='button'; b.className='choice'; b.dataset.choice=c.id; b.setAttribute('data-ga-action', c.id);
+    const label = c.label;
+    b.innerHTML = `<span class="key" aria-hidden="true">${i+1}</span><span><span class="desc">${label}</span></span>`;
+    b.addEventListener('click', ()=>choose(c.id));
+    box.appendChild(b);
+  });
+  $('feedback').hidden = true; $('btn-next').hidden = true;
+  g.solved = false; g.tried = new Set(); g.mistakesThisStep = 0;
+  updateHud();
+}
+
+function updateHud(){
+  const total = ROUNDS.length;
+  $('hud-round').textContent = `Shift ${g.round+1} of ${total}`;
+  $('hud-score').textContent = g.score;
+  const done = g.round + (g.solved && ROUNDS[g.round].steps.length===g.step+1 ? 1 : 0);
+  $('hud-bar').style.width = (done/total*100)+'%';
+  const pb = document.querySelector('.progress'); pb.setAttribute('aria-valuenow', done);
+  $('hud-dots').innerHTML = ROUNDS.map((_,i)=>`<span class="${i<done?'done':(i===g.round?'now':'')}"></span>`).join('');
+}
+
+function renderLog(){
+  $('log').innerHTML = g.log.map(e=>`<li>${e}</li>`).join('') || '<li>Nothing yet.</li>';
+}
+
+/* ---------- actions ---------- */
+function choose(id){
+  if (g.solved) return;
+  const r = ROUNDS[g.round], st = r.steps[g.step];
+  const c = st.choices.find(x=>x.id===id); if (!c) return;
+  g.view = clone(st.start);
+  const btn = [...document.querySelectorAll('.choice')].find(b=>b.dataset.choice===id);
+  const fb = $('feedback');
+  if (c.ok || c.solvedAnyway){
+    g.solved = true;
+    if (c.after) c.after(g.view);
+    if (g.mistakesThisStep===0 && c.ok) g.firstTry.push(r.id+':'+g.step);
+    if (!c.ok) { g.score = Math.max(0, g.score-10); }
+    [...document.querySelectorAll('.choice')].forEach(b=>{ b.disabled = true; });
+    btn.classList.add(c.ok?'right':'wrong');
+    fb.className = 'feedback ' + (c.ok?'good':'info');
+    const last = (g.step === r.steps.length-1);
+    fb.innerHTML = `<h3>${c.ok?'✔ Correct: the loop converges':'↷ It recovers, but not the way the loop should work'}</h3><p>${c.result}</p>`+
+      `<div class="learn"><strong>Why it matters:</strong> ${st.learn}</div>`;
+    fb.hidden = false;
+    g.lastResultText = c.result;
+    g.log.push(`<b>${esc(r.kicker)}:</b> ${c.ok?'✔':'↷'} ${btn.textContent.trim().replace(/^\d/,'')}`);
+    renderDesired(g.view); renderCluster(g.view);
+    $('terminal').innerHTML = kubectlOut(g.view);
+    const isLastStepOfGame = last && g.round===ROUNDS.length-1;
+    $('btn-next').textContent = isLastStepOfGame ? 'See shift report' : (last ? 'Next shift' : 'Continue');
+    $('btn-next').hidden = false;
+    updateHud(); renderLog();
+    $('btn-next').focus();
+    announce((c.ok?'Correct. ':'Recovered. ') + fb.textContent.slice(0,300));
+  } else {
+    if (!g.tried.has(id)) { g.tried.add(id); g.mistakesThisStep++; g.score = Math.max(0, g.score-10); }
+    if (c.after) c.after(g.view);
+    btn.classList.add('wrong','tried');
+    fb.className = 'feedback bad';
+    fb.innerHTML = `<h3>✖ Not what happens</h3><p>${c.result}</p><p class="small muted">Look at the desired and actual state again and try another action.</p>`;
+    fb.hidden = false;
+    g.log.push(`<b>${esc(r.kicker)}:</b> ✖ ${btn.textContent.trim().replace(/^\d/,'')}`);
+    renderDesired(g.view); renderCluster(g.view);
+    $('terminal').innerHTML = kubectlOut(g.view);
+    updateHud(); renderLog();
+    announce('Not what happens. ' + fb.textContent.slice(0,300));
+  }
+}
+
+function next(){
+  if (!g.solved) return;
+  const r = ROUNDS[g.round];
+  if (g.step < r.steps.length-1){ g.step++; renderStep(); $('round-title').focus(); announce('Part '+(g.step+1)+': '+r.steps[g.step].prompt); return; }
+  if (g.round < ROUNDS.length-1){ g.round++; g.step=0; g.lastResultText=''; renderStep(); $('round-title').focus(); announce('Shift '+(g.round+1)+': '+ROUNDS[g.round].title); return; }
+  endGame();
+}
+
+function endGame(){
+  show('end');
+  $('end-score').textContent = g.score;
+  const totalSteps = ROUNDS.reduce((a,r)=>a+r.steps.length,0);
+  $('end-first').textContent = `${g.firstTry.length} / ${totalSteps}`;
+  $('end-msg').textContent = g.score>=90 ? 'Clean shift. You read desired versus actual state like a controller.' : g.score>=60 ? 'Good work. Replay any shift you want to see again; the explanations stay the same.' : 'You got there. Try again and watch which component owns each step: controllers, scheduler, or kubelet.';
+  $('end-title').focus();
+  announce('Shift report. Stability '+g.score+'.');
+}
+
+function startGame(){
+  g = fresh(); g.started = true;
+  show('game'); renderStep(); renderLog();
+  $('round-title').focus();
+  announce('Shift 1: '+ROUNDS[0].title);
+}
+
+/* Pod inspection */
+$('cluster').addEventListener('click', e=>{
+  const b = e.target.closest('button.pod'); if (!b) return;
+  const name = b.dataset.pod;
+  const p = g.view.pods.concat(g.view.unsched).find(x=>x.name===name); if (!p) return;
+  document.querySelectorAll('button.pod').forEach(x=>x.setAttribute('aria-pressed', x===b ? 'true':'false'));
+  const owner = p.owner==='rs' ? `ReplicaSet/${g.view.rsName}` : (p.owner==='orphan' ? '<none> (orphaned: labels no longer match its ReplicaSet)' : '<none> (bare Pod)');
+  const d = $('pod-detail');
+  d.innerHTML = `<h3>kubectl describe pod ${esc(p.name)}</h3><div class="terminal">Name:         ${esc(p.name)}\nNode:         ${esc(p.node ? p.node + '/' + (g.view.nodes.find(n=>n.name===p.node)?.ready===false?'NotReady':'Ready') : '<none>')}\nLabels:       ${p.app.startsWith('(') ? esc(p.app.slice(1,-1)) : 'app='+esc(p.app)}\nControlled By: ${esc(owner)}\nStatus:       ${esc(p.status)}\nReady:        ${p.ready?'True':'False'}\nEvents:       ${p.status==='Pending'?'<none yet: waiting for the scheduler>':(p.status==='CrashLoopBackOff'?'BackOff  restarting failed container':(p.node?'Scheduled  Pulling  Created  Started':'<none>'))}</div><p class="small muted">Simplified, synthetic output.</p>`;
+  d.hidden = false;
+});
+
+/* keyboard: number keys choose */
+document.addEventListener('keydown', e=>{
+  if ($('screen-game').hidden) return;
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const tag = (e.target.tagName||'').toLowerCase();
+  if (tag==='input' || tag==='textarea') return;
+  if (/^[1-9]$/.test(e.key)){
+    const btns = [...document.querySelectorAll('.choice')];
+    const b = btns[Number(e.key)-1];
+    if (b && !b.disabled){ e.preventDefault(); b.focus(); b.click(); }
+  }
+});
+
+$('btn-start').addEventListener('click', startGame);
+$('btn-next').addEventListener('click', next);
+$('btn-replay').addEventListener('click', startGame);
+$('btn-restart-top').addEventListener('click', ()=>{ if (confirm('Restart from shift 1?')) startGame(); });
+
+/* Minimal Game-Anything browser API (window.__GA__) for automated checks */
+function currentStep(){ return ROUNDS[g.round].steps[g.step]; }
+window.__GA__ = {
+  version: 1,
+  reset(seed){ startGame(); },
+  state(){ return {screen: !$('screen-start').hidden?'start':(!$('screen-game').hidden?'game':'end'), round:g.round, step:g.step, solved:g.solved, score:g.score, tried:[...g.tried]}; },
+  status(){ return 'playing'; },
+  legalActions(){
+    if (!$('screen-start').hidden) return [{id:'start', label:'Start shift 1'}];
+    if (!$('screen-end').hidden) return [{id:'replay', label:'Play again'}];
+    if (g.solved) return [{id:'next', label:'Continue'}];
+    return currentStep().choices.filter(c=>!g.tried.has(c.id)).map(c=>({id:c.id}));
+  },
+  step(a){
+    const id = typeof a==='string'? a : a.id;
+    if (id==='start' || id==='replay') startGame();
+    else if (id==='next') next();
+    else choose(id);
+    return this.state();
+  },
+  progress(){ return (!$('screen-end').hidden) ? 1 : (g.round / ROUNDS.length); },
+  snapshot(){ return clone({round:g.round, step:g.step, score:g.score, solved:g.solved}); },
+  restore(s){ },
+  actionTags(a){ const id = typeof a==='string'? a : a.id; if (!$('screen-game').hidden && !g.solved){ const c=currentStep().choices.find(x=>x.id===id); if (c) return [c.ok?'K:follow':'K:violate']; } return []; },
+  phase(){ return ROUNDS[g.round].id; }
+};
+window.__GA_READY__ = true;
+})();
+</script>
+</body>
+</html>
