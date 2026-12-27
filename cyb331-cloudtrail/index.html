@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Optional ungraded CYB 331 practice game: investigate a synthetic AWS CloudTrail incident timeline to spot recon, persistence, defense evasion, and containment order.">
+<title>Trail Hunter: CloudTrail Incident Timeline | CYB 331 Module 9</title>
+<style>
+  :root{
+    --bg:#061214; --panel:#0d1e22; --panel2:#132b30; --ink:#e9fbf7; --muted:#97bbb9;
+    --accent:#48d597; --accent2:#34d6ff; --yellow:#ffd166; --red:#ff6b7a;
+    --border:rgba(255,255,255,.14); --shadow:0 16px 40px rgba(0,0,0,.35);
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font-family:var(--sans);line-height:1.55;min-height:100vh;
+    background:radial-gradient(circle at 15% 0%,rgba(72,213,151,.14),transparent 35%),radial-gradient(circle at 86% 12%,rgba(255,107,122,.11),transparent 28%),var(--bg)}
+  .skip{position:absolute;left:-9999px;top:0;background:var(--yellow);color:#04101d;padding:10px 14px;font-weight:800;z-index:99}
+  .skip:focus{left:12px;top:12px;border-radius:10px}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  a{color:var(--accent)}
+  code,.mono{font-family:var(--mono);overflow-wrap:anywhere;word-break:break-word}
+  button{font:inherit;color:inherit;cursor:pointer}
+  button:focus-visible,a:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+  .topbar{border-bottom:1px solid var(--border);background:rgba(6,18,20,.9);position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
+  .nav{max-width:1180px;margin:auto;padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800}
+  .hex{width:32px;height:32px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));clip-path:polygon(25% 6%,75% 6%,100% 50%,75% 94%,25% 94%,0 50%);color:#031411;font-weight:900;font-size:.9rem}
+  .nav-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pill{font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid rgba(72,213,151,.35);color:var(--accent);background:rgba(72,213,151,.09)}
+  .btn-ghost{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-height:44px;font-weight:650;font-size:.9rem;text-decoration:none;display:inline-flex;align-items:center}
+  .btn-ghost:hover{background:rgba(255,255,255,.1)}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#031411;border:0;border-radius:12px;padding:11px 18px;min-height:44px;font-weight:800;font-size:.98rem}
+  .btn-primary:hover{filter:brightness(1.07)}
+  .shell{max-width:1180px;margin:auto;padding:22px 18px 56px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02));border:1px solid var(--border);border-radius:18px;padding:22px;box-shadow:var(--shadow)}
+  h1{font-size:clamp(1.9rem,4.5vw,3rem);line-height:1.08;letter-spacing:-.03em;margin:12px 0}
+  h2{margin:0 0 8px;font-size:1.35rem}
+  h3{margin:0 0 8px;font-size:1.02rem}
+  .muted{color:var(--muted)}
+  .small{font-size:.86rem}
+  .lead{font-size:1.05rem;color:var(--muted);max-width:760px}
+  .rule-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+  .rule{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px}
+  .rule b{color:var(--accent);display:block;margin-bottom:4px}
+  .hud{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .progress{flex:1;min-width:180px;height:10px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+  .progress > div{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .25s ease}
+  .inv-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+  .timeline{display:grid;gap:7px}
+  .ev-btn{text-align:left;background:var(--panel);border:2px solid var(--border);border-radius:12px;padding:10px 12px;min-height:46px;display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-family:var(--mono);font-size:.79rem}
+  .ev-btn:hover{border-color:var(--accent2);background:var(--panel2)}
+  .ev-btn[aria-current="true"]{border-color:var(--accent);background:rgba(72,213,151,.12)}
+  .ev-btn.tagged{border-color:var(--green)}
+  .ev-ts{color:var(--muted)}
+  .ev-name{font-weight:800;color:var(--ink)}
+  .ev-ip{font-size:.74rem;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.06);border:1px solid var(--border)}
+  .ev-err{color:var(--red);font-weight:700}
+  .json-pre{background:#050d0f;border:1px solid var(--border);border-radius:12px;padding:12px;font-family:var(--mono);font-size:.78rem;line-height:1.45;overflow-x:auto;white-space:pre;color:#d6f5ee;margin:6px 0 0;min-height:220px}
+  .quest-box{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+  .choices{display:grid;gap:9px;margin-top:10px}
+  .choice{text-align:left;background:var(--panel);border:2px solid var(--border);border-radius:14px;padding:12px 14px;min-height:48px;display:flex;align-items:flex-start;gap:11px}
+  .choice:hover:not(:disabled){border-color:var(--accent);background:var(--panel2)}
+  .choice.correct{border-color:var(--green);background:rgba(72,213,151,.12)}
+  .choice.wrong{border-color:var(--red);background:rgba(255,107,122,.10);opacity:.85}
+  .keycap{font-family:var(--mono);font-size:.78rem;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.08);border:1px solid var(--border);flex-shrink:0}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  .hint-box{margin-top:10px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,209,102,.35);background:rgba(255,209,102,.08);color:#ffe7a8;font-size:.9rem}
+  .feedback{margin-top:14px;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:var(--panel)}
+  .feedback.ok{border-color:rgba(72,213,151,.5);background:rgba(72,213,151,.09)}
+  .feedback.bad{border-color:rgba(255,107,122,.5);background:rgba(255,107,122,.09)}
+  .end-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+  .score-big{font-size:2.4rem;font-weight:900;color:var(--accent);line-height:1}
+  .cmd-list{margin:8px 0 0;padding-left:1.1rem}
+  .cmd-list li{margin:6px 0}
+  kbd{font-family:var(--mono);border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:0 6px;background:rgba(255,255,255,.06);font-size:.85em}
+  footer{max-width:1180px;margin:24px auto 0;padding:14px 18px 34px;border-top:1px solid var(--border);color:var(--muted);font-size:.84rem}
+  @media (max-width:860px){.inv-grid,.rule-grid,.end-grid{grid-template-columns:1fr}}
+  @media (max-width:520px){.shell{padding:14px 12px 44px}.card{padding:14px}.ev-btn{grid-template-columns:1fr}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to game</a>
+<div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+<header class="topbar">
+  <div class="nav">
+    <div class="brand"><div class="hex" aria-hidden="true">C</div><div>Trail Hunter: CloudTrail Timeline</div></div>
+    <div class="nav-right">
+      <span class="pill">CYB 331 · Module 9 · optional practice</span>
+      <a class="btn-ghost" href="../">← All games</a>
+      <button type="button" id="btn-restart-top" class="btn-ghost" hidden>Restart</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="shell">
+  <section id="screen-start" class="card">
+    <span class="pill">Optional · Ungraded · Runs offline · No data collected</span>
+    <h1>Reconstruct a cloud incident from CloudTrail logs.</h1>
+    <p class="lead">At 02:14 UTC, a leaked IAM access key for <code>ci-build-bot</code> was used from an unknown IP (<code>198.51.100.42</code> — synthetic RFC 5737 test IP) in synthetic account <code>111122223333</code>. Inspect the 8 CloudTrail events in the timeline, separate benign corporate traffic (<code>203.0.113.10</code>) from attacker actions, and choose the right containment sequence.</p>
+    <div class="rule-grid">
+      <div class="rule"><b>1. Read key CloudTrail fields</b>Focus on <code>eventTime</code>, <code>eventName</code>, <code>userIdentity</code>, <code>sourceIPAddress</code>, <code>requestParameters</code>, and <code>errorCode</code>.</div>
+      <div class="rule"><b>2. Spot persistence &amp; evasion</b>Watch for <code>CreateAccessKey</code> on another user and <code>StopLogging</code> (which is itself logged before logging pauses!).</div>
+      <div class="rule"><b>3. Contain completely</b>Rotating only the originally leaked key leaves attacker-created persistence keys active!</div>
+    </div>
+    <p class="small muted">5 investigation steps · About 10–15 minutes · Click any event row to inspect its full JSON · Keyboard: <kbd>1</kbd>–<kbd>4</kbd> answer, <kbd>H</kbd> hint, <kbd>Enter</kbd> next.</p>
+    <div class="toolbar"><button type="button" id="btn-start" class="btn-primary">Open CloudTrail Timeline</button></div>
+  </section>
+
+  <section id="screen-game" hidden>
+    <div class="hud">
+      <div><strong id="r-kicker">Step 1 of 5</strong> · <span id="r-score" class="muted">Score: 100</span></div>
+      <div class="progress" aria-hidden="true"><div id="r-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <div class="inv-grid">
+        <div>
+          <h3>CloudTrail Event Stream (click any event to inspect JSON)</h3>
+          <div id="timeline" class="timeline"></div>
+        </div>
+        <div>
+          <h3>Selected Event JSON</h3>
+          <pre id="ev-json" class="json-pre" tabindex="0" aria-label="Selected CloudTrail event JSON"></pre>
+        </div>
+      </div>
+
+      <div class="quest-box">
+        <h2 id="r-title"></h2>
+        <p id="r-brief" class="muted"></p>
+        <div id="choices" class="choices"></div>
+        <div class="toolbar">
+          <button type="button" id="btn-hint" class="btn-ghost">Show hint (H)</button>
+        </div>
+        <div id="hint-box" class="hint-box" hidden></div>
+        <div id="feedback" class="feedback" hidden>
+          <div id="fb-text"></div>
+          <div class="toolbar"><button type="button" id="btn-next" class="btn-primary" hidden>Next Step (Enter)</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-end" class="card" hidden>
+    <span class="pill">Investigation Complete</span>
+    <h2>CloudTrail Investigation Summary</h2>
+    <div class="end-grid">
+      <div class="rule">
+        <div class="score-big" id="end-score">100</div>
+        <p id="end-summary" class="muted"></p>
+        <h3>Attack Chain Reconstructed</h3>
+        <ul class="cmd-list small">
+          <li><strong>02:14:03</strong> <code>sts:GetCallerIdentity</code> — initial credential check from <code>198.51.100.42</code>.</li>
+          <li><strong>02:15:19</strong> <code>iam:ListUsers</code> — blocked (<code>AccessDenied</code>); failed recon is still a vital clue.</li>
+          <li><strong>02:18:05</strong> <code>iam:CreateAccessKey</code> — persistence created on <code>backup-svc</code>.</li>
+          <li><strong>02:19:33</strong> <code>cloudtrail:StopLogging</code> — defense evasion attempt (logged before stopping!).</li>
+          <li><strong>02:23:44</strong> <code>s3:PutBucketPolicy</code> — exposure attempt using the newly minted <code>backup-svc</code> key.</li>
+        </ul>
+      </div>
+      <div class="rule">
+        <h3>Investigate Real CloudTrail Logs</h3>
+        <p class="small muted">Playing a game is optional practice, not evidence of skill. Practice querying real audit trails in your CYB 331 lab:</p>
+        <ul class="cmd-list small">
+          <li><code>aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=CreateAccessKey</code></li>
+          <li><code>aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=StopLogging</code></li>
+          <li>Protect trails with an <strong>AWS Organizations trail</strong>, S3 log file validation, and an SCP denying <code>cloudtrail:StopLogging</code>.</li>
+          <li>Use <strong>CloudTrail Lake</strong> or Athena to correlate events across <code>sourceIPAddress</code> and <code>userIdentity.accessKeyId</code>.</li>
+        </ul>
+        <div class="toolbar">
+          <button type="button" id="btn-replay" class="btn-primary">Play Again</button>
+          <a class="btn-ghost" href="../">Back to All Games</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>CYB 331 Cloud Security · Optional, ungraded practice · Synthetic CloudTrail data (RFC 5737 test IPs) · No login, cookies, or tracking.</footer>
+
+<script>
+'use strict';
+const EVENTS = [
+  { id:'e1', ts:'02:14:03Z', name:'GetCallerIdentity', src:'sts.amazonaws.com', user:'ci-build-bot', ip:'198.51.100.42', err:null,
+    json:{ eventTime:'2026-12-27T02:14:03Z', eventSource:'sts.amazonaws.com', eventName:'GetCallerIdentity', sourceIPAddress:'198.51.100.42', userAgent:'aws-cli/2.15.0', userIdentity:{ type:'IAMUser', userName:'ci-build-bot', accessKeyId:'AKIAIOSFODNN7EXAMPLE' } } },
+  { id:'e2', ts:'02:15:19Z', name:'ListUsers', src:'iam.amazonaws.com', user:'ci-build-bot', ip:'198.51.100.42', err:'AccessDenied',
+    json:{ eventTime:'2026-12-27T02:15:19Z', eventSource:'iam.amazonaws.com', eventName:'ListUsers', sourceIPAddress:'198.51.100.42', errorCode:'AccessDenied', userIdentity:{ type:'IAMUser', userName:'ci-build-bot', accessKeyId:'AKIAIOSFODNN7EXAMPLE' } } },
+  { id:'e3', ts:'02:16:40Z', name:'ListBuckets', src:'s3.amazonaws.com', user:'ci-build-bot', ip:'198.51.100.42', err:null,
+    json:{ eventTime:'2026-12-27T02:16:40Z', eventSource:'s3.amazonaws.com', eventName:'ListBuckets', sourceIPAddress:'198.51.100.42', userIdentity:{ type:'IAMUser', userName:'ci-build-bot', accessKeyId:'AKIAIOSFODNN7EXAMPLE' } } },
+  { id:'e4', ts:'02:18:05Z', name:'CreateAccessKey', src:'iam.amazonaws.com', user:'ci-build-bot', ip:'198.51.100.42', err:null,
+    json:{ eventTime:'2026-12-27T02:18:05Z', eventSource:'iam.amazonaws.com', eventName:'CreateAccessKey', sourceIPAddress:'198.51.100.42', userIdentity:{ type:'IAMUser', userName:'ci-build-bot' }, requestParameters:{ userName:'backup-svc' }, responseElements:{ accessKey:{ userName:'backup-svc', accessKeyId:'AKIAI44QH8DHBEXAMPLE', status:'Active' } } } },
+  { id:'e5', ts:'02:19:33Z', name:'StopLogging', src:'cloudtrail.amazonaws.com', user:'ci-build-bot', ip:'198.51.100.42', err:null,
+    json:{ eventTime:'2026-12-27T02:19:33Z', eventSource:'cloudtrail.amazonaws.com', eventName:'StopLogging', sourceIPAddress:'198.51.100.42', userIdentity:{ type:'IAMUser', userName:'ci-build-bot' }, requestParameters:{ name:'arn:aws:cloudtrail:us-east-1:111122223333:trail/campus-main-trail' } } },
+  { id:'e6', ts:'02:21:10Z', name:'GetBucketPolicy', src:'s3.amazonaws.com', user:'terraform-ci', ip:'203.0.113.10', err:null,
+    json:{ eventTime:'2026-12-27T02:21:10Z', eventSource:'s3.amazonaws.com', eventName:'GetBucketPolicy', sourceIPAddress:'203.0.113.10', userAgent:'Terraform/1.9', userIdentity:{ type:'AssumedRole', userName:'terraform-ci' }, requestParameters:{ bucketName:'campus-public-assets' } } },
+  { id:'e7', ts:'02:23:44Z', name:'PutBucketPolicy', src:'s3.amazonaws.com', user:'backup-svc', ip:'198.51.100.42', err:null,
+    json:{ eventTime:'2026-12-27T02:23:44Z', eventSource:'s3.amazonaws.com', eventName:'PutBucketPolicy', sourceIPAddress:'198.51.100.42', userIdentity:{ type:'IAMUser', userName:'backup-svc', accessKeyId:'AKIAI44QH8DHBEXAMPLE' }, requestParameters:{ bucketName:'campus-research-backups', bucketPolicy:{ Statement:[{ Effect:'Allow', Principal:'*', Action:'s3:GetObject' }] } } } },
+  { id:'e8', ts:'02:26:12Z', name:'StartLogging', src:'cloudtrail.amazonaws.com', user:'secops-admin', ip:'203.0.113.10', err:null,
+    json:{ eventTime:'2026-12-27T02:26:12Z', eventSource:'cloudtrail.amazonaws.com', eventName:'StartLogging', sourceIPAddress:'203.0.113.10', userIdentity:{ type:'AssumedRole', userName:'secops-admin' }, requestParameters:{ name:'arn:aws:cloudtrail:us-east-1:111122223333:trail/campus-main-trail' } } }
+];
+
+const ROUNDS = [
+  {
+    title: 'Step 1: Identify Initial Credential Verification',
+    brief: 'Click through the timeline events above. Which event shows the external IP 198.51.100.42 first verifying who the leaked key belongs to?',
+    hint: 'Attackers commonly run "aws sts get-caller-identity" right after obtaining a leaked key to see the account ID and IAM user.',
+    choices: [
+      { id:'a', ok:true, label:'02:14:03Z — sts:GetCallerIdentity by ci-build-bot from 198.51.100.42',
+        fb:'Correct! sts:GetCallerIdentity is the standard first check to confirm a leaked access key is active and identify its ARN.' },
+      { id:'b', ok:false, label:'02:21:10Z — s3:GetBucketPolicy by terraform-ci from 203.0.113.10',
+        fb:'203.0.113.10 is the normal corporate IP running Terraform — that is benign background activity.' },
+      { id:'c', ok:false, label:'02:18:05Z — iam:CreateAccessKey by ci-build-bot',
+        fb:'That happens 4 minutes later as persistence, not the initial credential check.' },
+      { id:'d', ok:false, label:'02:26:12Z — cloudtrail:StartLogging by secops-admin',
+        fb:'That is the SOC responder restoring logging at the end of the timeline.' }
+    ]
+  },
+  {
+    title: 'Step 2: Separate Failed Recon from Benign Noise',
+    brief: 'Look at the events between 02:15 and 02:22 UTC. Which statement accurately describes the failed recon and benign activity?',
+    hint: 'Inspect the JSON for 02:15:19Z (errorCode) and 02:21:10Z (sourceIPAddress and userAgent).',
+    choices: [
+      { id:'a', ok:false, label:'iam:ListUsers succeeded and leaked the entire user directory.',
+        fb:'Click 02:15:19Z ListUsers: it has errorCode: "AccessDenied" — IAM blocked it, though the attempt itself is a strong recon indicator.' },
+      { id:'b', ok:true, label:'02:15:19Z iam:ListUsers failed with AccessDenied (attacker recon), while 02:21:10Z s3:GetBucketPolicy from 203.0.113.10 is benign Terraform traffic.',
+        fb:'Correct! Correlating sourceIPAddress, userAgent, and errorCode prevents chasing benign automation while highlighting failed attacker probes.' },
+      { id:'c', ok:false, label:'terraform-ci was compromised because it accessed S3.',
+        fb:'terraform-ci came from the expected corporate IP 203.0.113.10 with Terraform/1.9 and only read a public assets policy.' },
+      { id:'d', ok:false, label:'CloudTrail does not record AccessDenied API calls.',
+        fb:'CloudTrail DOES record AccessDenied calls — they are often your earliest warning of enumeration!' }
+    ]
+  },
+  {
+    title: 'Step 3: Spot the Persistence Mechanism',
+    brief: 'Even if you revoke ci-build-bot\x27s original key, the actor planted a backdoor credential. Which event shows persistence?',
+    hint: 'Inspect 02:18:05Z CreateAccessKey and check requestParameters.userName!',
+    choices: [
+      { id:'a', ok:false, label:'02:16:40Z s3:ListBuckets — listing buckets grants permanent access.',
+        fb:'ListBuckets is discovery/recon, not persistence.' },
+      { id:'b', ok:true, label:'02:18:05Z iam:CreateAccessKey — ci-build-bot created a brand-new Active access key (AKIAI44QH8DHBEXAMPLE) on user "backup-svc".',
+        fb:'Correct! Notice how the actor later used that new backup-svc key at 02:23:44Z to modify a bucket policy!' },
+      { id:'c', ok:false, label:'02:19:33Z cloudtrail:StopLogging — disabling logs creates an IAM user.',
+        fb:'StopLogging is defense evasion, not credential persistence.' },
+      { id:'d', ok:false, label:'02:26:12Z cloudtrail:StartLogging — restarting logs.',
+        fb:'StartLogging is a defensive recovery action by secops-admin.' }
+    ]
+  },
+  {
+    title: 'Step 4: Identify Defense Evasion',
+    brief: 'Which event represents an attempt to blind security monitoring — and how did we still catch it?',
+    hint: 'Check 02:19:33Z in the timeline.',
+    choices: [
+      { id:'a', ok:false, label:'02:15:19Z ListUsers — AccessDenied hides the attacker.',
+        fb:'AccessDenied is a blocked recon call, not defense evasion.' },
+      { id:'b', ok:false, label:'02:23:44Z PutBucketPolicy — changing S3 policy disables CloudTrail.',
+        fb:'PutBucketPolicy is data exposure on campus-research-backups, not disabling CloudTrail.' },
+      { id:'c', ok:true, label:'02:19:33Z cloudtrail:StopLogging — the actor stopped campus-main-trail, and CloudTrail recorded the StopLogging call itself (plus an org/backup trail or alert caught it).',
+        fb:'Correct! CloudTrail logs StopLogging before stopping, making it a top-priority SIEM/GuardDuty alert — and why SCPs should deny StopLogging.' },
+      { id:'d', ok:false, label:'02:14:03Z GetCallerIdentity — STS calls disable logging.',
+        fb:'GetCallerIdentity is read-only and does not alter CloudTrail.' }
+    ]
+  },
+  {
+    title: 'Step 5: Choose the Complete Containment Sequence',
+    brief: 'You are on call for incident containment. Based on the full timeline (02:14–02:26 UTC), what must you do immediately?',
+    hint: 'Remember ALL compromised identities, the altered S3 bucket policy (02:23:44Z), and the trail status!',
+    choices: [
+      { id:'a', ok:false, label:'Disable only ci-build-bot\x27s original key and close the ticket.',
+        fb:'Dangerous! The attacker\x27s newly created key on backup-svc (AKIAI44QH8DHBEXAMPLE) would remain Active, AND campus-research-backups would stay public!' },
+      { id:'b', ok:false, label:'Delete the CloudTrail trail so the attacker cannot read it.',
+        fb:'Never delete audit trails! You need intact logs for forensics and compliance.' },
+      { id:'c', ok:true, label:'Deactivate/revoke BOTH ci-build-bot\x27s key AND the new backup-svc key, verify campus-main-trail is logging, revert the public policy on campus-research-backups, and check for any data exfiltration.',
+        fb:'Correct! Complete containment addresses every compromised identity (initial + persistence), closes the exposed S3 bucket, confirms logging is active, and scopes any data accessed.' },
+      { id:'d', ok:false, label:'Block 203.0.113.10 in the firewall and ignore 198.51.100.42.',
+        fb:'Backwards! 203.0.113.10 is your own corporate/SOC IP, while 198.51.100.42 is the attacker IP.' }
+    ]
+  }
+];
+
+let state = { round: 0, score: 100, firstTry: 0, solved: false, tried: new Set(), selectedEv: 'e1' };
+const $ = function(id){ return document.getElementById(id); };
+const announce = function(msg){ const el = $('live'); el.textContent = ''; setTimeout(function(){ el.textContent = msg; }, 25); };
+
+function showScreen(name) {
+  ['start', 'game', 'end'].forEach(function(s){ $('screen-' + s).hidden = (s !== name); });
+  $('btn-restart-top').hidden = (name !== 'game');
+}
+
+function startGame() {
+  state = { round: 0, score: 100, firstTry: 0, solved: false, tried: new Set(), selectedEv: 'e1' };
+  showScreen('game');
+  renderTimeline();
+  renderRound();
+}
+
+function selectEvent(evId) {
+  state.selectedEv = evId;
+  const ev = EVENTS.find(function(x){ return x.id === evId; }) || EVENTS[0];
+  $('ev-json').textContent = JSON.stringify(ev.json, null, 2);
+  $('timeline').querySelectorAll('.ev-btn').forEach(function(b){
+    b.setAttribute('aria-current', String(b.dataset.ev === evId));
+  });
+}
+
+function renderTimeline() {
+  const tl = $('timeline');
+  tl.innerHTML = '';
+  EVENTS.forEach(function(ev){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ev-btn';
+    b.dataset.ev = ev.id;
+    b.setAttribute('aria-current', String(ev.id === state.selectedEv));
+    b.innerHTML =
+      '<span class="ev-ts">' + ev.ts + '</span>' +
+      '<span><span class="ev-name">' + ev.name + '</span> <span class="muted">(' + ev.user + ')</span>' +
+      (ev.err ? ' <span class="ev-err">' + ev.err + '</span>' : '') + '</span>' +
+      '<span class="ev-ip">' + ev.ip + '</span>';
+    b.addEventListener('click', function(){ selectEvent(ev.id); });
+    tl.appendChild(b);
+  });
+  selectEvent(state.selectedEv);
+}
+
+function renderRound() {
+  const r = ROUNDS[state.round];
+  state.solved = false;
+  state.tried = new Set();
+  $('r-kicker').textContent = 'Step ' + (state.round + 1) + ' of ' + ROUNDS.length;
+  $('r-score').textContent = 'Score: ' + state.score;
+  $('r-bar').style.width = ((state.round / ROUNDS.length) * 100) + '%';
+  $('r-title').textContent = r.title;
+  $('r-brief').textContent = r.brief;
+  $('hint-box').hidden = true;
+  $('hint-box').textContent = r.hint;
+  $('btn-hint').textContent = 'Show hint (H)';
+  $('feedback').hidden = true;
+  $('btn-next').hidden = true;
+
+  const box = $('choices');
+  box.innerHTML = '';
+  r.choices.forEach(function(c, idx){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'choice';
+    b.dataset.choice = c.id;
+    b.innerHTML = '<span class="keycap" aria-hidden="true">' + (idx + 1) + '</span><span>' + c.label + '</span>';
+    b.addEventListener('click', function(){ choose(c.id); });
+    box.appendChild(b);
+  });
+  announce(r.title + '. ' + r.brief);
+}
+
+function choose(choiceId) {
+  if (state.solved) return;
+  const r = ROUNDS[state.round];
+  const c = r.choices.find(function(x){ return x.id === choiceId; });
+  if (!c) return;
+  const btn = $('choices').querySelector('[data-choice="' + choiceId + '"]');
+  const fb = $('feedback');
+  fb.hidden = false;
+
+  if (c.ok) {
+    state.solved = true;
+    if (state.tried.size === 0) state.firstTry++;
+    if (btn) btn.classList.add('correct');
+    fb.className = 'feedback ok';
+    $('fb-text').innerHTML = '<strong>Finding confirmed:</strong> ' + c.fb;
+    $('btn-next').hidden = false;
+    $('btn-next').textContent = state.round === ROUNDS.length - 1 ? 'View Incident Summary (Enter)' : 'Next Step (Enter)';
+    $('r-bar').style.width = (((state.round + 1) / ROUNDS.length) * 100) + '%';
+    $('choices').querySelectorAll('button').forEach(function(b){ b.disabled = true; });
+    announce('Correct. ' + c.fb);
+    $('btn-next').focus();
+  } else {
+    if (!state.tried.has(choiceId)) {
+      state.tried.add(choiceId);
+      state.score = Math.max(40, state.score - 8);
+      $('r-score').textContent = 'Score: ' + state.score;
+    }
+    if (btn) { btn.classList.add('wrong'); btn.disabled = true; }
+    fb.className = 'feedback bad';
+    $('fb-text').innerHTML = '<strong>Inspect the timeline again:</strong> ' + c.fb;
+    announce('Not quite. ' + c.fb);
+  }
+}
+
+function nextRound() {
+  if (!state.solved) return;
+  if (state.round + 1 < ROUNDS.length) {
+    state.round++;
+    renderRound();
+  } else {
+    showScreen('end');
+    $('end-score').textContent = state.score + ' / 100';
+    $('end-summary').textContent = 'You completed all ' + ROUNDS.length + ' CloudTrail investigation steps (' + state.firstTry + ' of ' + ROUNDS.length + ' on the first try).';
+    announce('Investigation complete. Score ' + state.score + ' out of 100.');
+  }
+}
+
+$('btn-start').addEventListener('click', startGame);
+$('btn-restart-top').addEventListener('click', startGame);
+$('btn-replay').addEventListener('click', startGame);
+$('btn-next').addEventListener('click', nextRound);
+$('btn-hint').addEventListener('click', function(){
+  const h = $('hint-box');
+  h.hidden = !h.hidden;
+  $('btn-hint').textContent = h.hidden ? 'Show hint (H)' : 'Hide hint (H)';
+});
+
+document.addEventListener('keydown', function(e){
+  if ($('screen-game').hidden) return;
+  const r = ROUNDS[state.round];
+  if (e.key >= '1' && e.key <= '4') {
+    const idx = Number(e.key) - 1;
+    if (r.choices[idx]) choose(r.choices[idx].id);
+  } else if (e.key.toLowerCase() === 'h') {
+    $('btn-hint').click();
+  } else if (e.key === 'Enter' && state.solved) {
+    e.preventDefault();
+    nextRound();
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Optional ungraded CYB 400 practice game: play kube-scheduler using resource requests, node labels, and taints and tolerations.">
+<title>Node Fit: You Are kube-scheduler | CYB 400 Week 9</title>
+<style>
+  :root{
+    --bg:#07111f; --panel:#0d1b2d; --panel2:#102238; --ink:#eaf3ff; --muted:#9fb6cf;
+    --accent:#34d6ff; --accent2:#58a6ff; --green:#48d597; --yellow:#ffd166; --red:#ff6b7a; --purple:#b99cff;
+    --border:rgba(255,255,255,.14); --shadow:0 16px 40px rgba(0,0,0,.32);
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font-family:var(--sans);line-height:1.55;min-height:100vh;
+    background:radial-gradient(circle at 18% 0%,rgba(52,214,255,.14),transparent 34%),radial-gradient(circle at 86% 10%,rgba(72,213,151,.10),transparent 28%),var(--bg)}
+  .skip{position:absolute;left:-9999px;top:0;background:var(--yellow);color:#04101d;padding:10px 14px;font-weight:800;z-index:99}
+  .skip:focus{left:12px;top:12px;border-radius:10px}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  a{color:var(--accent)}
+  code,.mono{font-family:var(--mono)}
+  button{font:inherit;color:inherit;cursor:pointer}
+  button:focus-visible,a:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+  .topbar{border-bottom:1px solid var(--border);background:rgba(7,17,31,.88);position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
+  .nav{max-width:1160px;margin:auto;padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800}
+  .hex{width:32px;height:32px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent2),var(--accent));clip-path:polygon(25% 6%,75% 6%,100% 50%,75% 94%,25% 94%,0 50%);color:#04101d;font-weight:900;font-size:.9rem}
+  .nav-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pill{font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid rgba(52,214,255,.3);color:var(--accent);background:rgba(52,214,255,.08)}
+  .btn-ghost{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-height:44px;font-weight:650;font-size:.9rem;text-decoration:none;display:inline-flex;align-items:center}
+  .btn-ghost:hover{background:rgba(255,255,255,.1)}
+  .btn-primary{background:linear-gradient(135deg,var(--accent2),var(--accent));color:#04101d;border:0;border-radius:12px;padding:11px 18px;min-height:44px;font-weight:800;font-size:.98rem}
+  .btn-primary:hover{filter:brightness(1.07)}
+  .shell{max-width:1160px;margin:auto;padding:22px 18px 56px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02));border:1px solid var(--border);border-radius:18px;padding:22px;box-shadow:var(--shadow)}
+  h1{font-size:clamp(1.9rem,4.5vw,3rem);line-height:1.08;letter-spacing:-.03em;margin:12px 0}
+  h2{margin:0 0 8px;font-size:1.35rem}
+  h3{margin:0 0 8px;font-size:1.05rem}
+  .muted{color:var(--muted)}
+  .small{font-size:.86rem}
+  .lead{font-size:1.06rem;color:var(--muted);max-width:740px}
+  .rule-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+  .rule{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px}
+  .rule b{color:var(--accent);display:block;margin-bottom:4px}
+  .hud{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .progress{flex:1;min-width:180px;height:10px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+  .progress > div{height:100%;background:linear-gradient(90deg,var(--accent2),var(--green));transition:width .25s ease}
+  .workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:16px;align-items:start}
+  .yaml{background:#060e19;border:1px solid var(--border);border-radius:14px;padding:14px;font-family:var(--mono);font-size:.84rem;line-height:1.5;overflow-x:auto;white-space:pre}
+  .yk{color:var(--accent)} .ys{color:var(--green)} .yc{color:#7c93ad} .yv{color:var(--yellow)}
+  .nodes-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  .node-card{text-align:left;background:var(--panel);border:2px solid var(--border);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:9px;min-height:44px;transition:border-color .15s,transform .12s,background .15s}
+  .node-card:hover:not(:disabled){border-color:var(--accent);transform:translateY(-2px);background:var(--panel2)}
+  .node-card.correct{border-color:var(--green);background:rgba(72,213,151,.11)}
+  .node-card.wrong{border-color:var(--red);background:rgba(255,107,122,.10);opacity:.85}
+  .node-head{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%}
+  .node-name{font-weight:800;font-family:var(--mono);font-size:.96rem}
+  .keycap{font-family:var(--mono);font-size:.78rem;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.08);border:1px solid var(--border)}
+  .meter{display:flex;flex-direction:column;gap:3px;width:100%}
+  .meter-lbl{display:flex;justify-content:space-between;font-size:.78rem;color:var(--muted);font-family:var(--mono)}
+  .bar{height:8px;background:rgba(255,255,255,.09);border-radius:999px;overflow:hidden}
+  .bar > span{display:block;height:100%;border-radius:999px}
+  .bar-cpu{background:var(--accent)}
+  .bar-mem{background:var(--purple)}
+  .bar-full{background:var(--red)}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .chip{font-family:var(--mono);font-size:.74rem;padding:2px 7px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,.05)}
+  .chip.taint-hard{border-color:rgba(255,107,122,.45);color:#ffb3bc;background:rgba(255,107,122,.12)}
+  .chip.taint-soft{border-color:rgba(255,209,102,.45);color:var(--yellow);background:rgba(255,209,102,.10)}
+  .chip.lbl{border-color:rgba(72,213,151,.35);color:#9cebc6;background:rgba(72,213,151,.08)}
+  .pending-btn{width:100%;margin-top:12px;text-align:left;background:rgba(255,209,102,.06);border:2px dashed rgba(255,209,102,.4);border-radius:14px;padding:13px 16px;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:750}
+  .pending-btn:hover:not(:disabled){background:rgba(255,209,102,.13);border-color:var(--yellow)}
+  .pending-btn.correct{border-style:solid;border-color:var(--green);background:rgba(72,213,151,.12)}
+  .pending-btn.wrong{border-style:solid;border-color:var(--red);background:rgba(255,107,122,.10)}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  .hint-box{margin-top:10px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,209,102,.35);background:rgba(255,209,102,.08);color:#ffe7a8;font-size:.92rem}
+  .feedback{margin-top:14px;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:var(--panel)}
+  .feedback.ok{border-color:rgba(72,213,151,.5);background:rgba(72,213,151,.09)}
+  .feedback.bad{border-color:rgba(255,107,122,.5);background:rgba(255,107,122,.09)}
+  .event-pre{margin:10px 0 0;background:#060e19;border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-family:var(--mono);font-size:.8rem;overflow-x:auto;color:#cfe4ff}
+  .end-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+  .score-big{font-size:2.4rem;font-weight:900;color:var(--green);line-height:1}
+  .cmd-list{margin:8px 0 0;padding-left:1.1rem}
+  .cmd-list li{margin:6px 0}
+  kbd{font-family:var(--mono);border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:0 6px;background:rgba(255,255,255,.06);font-size:.85em}
+  footer{max-width:1160px;margin:24px auto 0;padding:14px 18px 34px;border-top:1px solid var(--border);color:var(--muted);font-size:.84rem}
+  @media (max-width:860px){.workspace,.rule-grid,.end-grid{grid-template-columns:1fr}}
+  @media (max-width:520px){.shell{padding:14px 12px 44px}.card{padding:14px}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to game</a>
+<div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+<header class="topbar">
+  <div class="nav">
+    <div class="brand"><div class="hex" aria-hidden="true">S</div><div>Node Fit: You Are kube-scheduler</div></div>
+    <div class="nav-right">
+      <span class="pill">CYB 400 · Week 9 · optional practice</span>
+      <a class="btn-ghost" href="../">← All games</a>
+      <button type="button" id="btn-restart-top" class="btn-ghost" hidden>Restart</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="shell">
+  <section id="screen-start" class="card">
+    <span class="pill">Optional · Ungraded · Runs offline · No data collected</span>
+    <h1>Place the Pod on the right node.</h1>
+    <p class="lead">You are <code>kube-scheduler</code>. For each incoming Pod spec, check its <strong>resource requests</strong>, <strong>nodeSelector</strong>, and <strong>tolerations</strong> against the cluster's nodes. Pick the node where Kubernetes will schedule the Pod — or leave it <code>Pending</code> when no node qualifies.</p>
+    <div class="rule-grid">
+      <div class="rule"><b>1. Requests, not live load</b>The scheduler sums Pod <code>resources.requests</code> against each node's allocatable capacity, not current CPU/RAM spikes.</div>
+      <div class="rule"><b>2. Taints repel; tolerations permit</b>A <code>NoSchedule</code> or <code>NoExecute</code> taint blocks Pods without a matching toleration. <code>PreferNoSchedule</code> is soft.</div>
+      <div class="rule"><b>3. No fit = Pending</b>If every node fails filtering, the Pod stays <code>Pending</code> with a <code>FailedScheduling</code> event until conditions change.</div>
+    </div>
+    <p class="small muted">6 rounds · About 10 minutes · Keyboard: <kbd>1</kbd>–<kbd>4</kbd> choose node/Pending, <kbd>H</kbd> hint, <kbd>Enter</kbd> next round.</p>
+    <div class="toolbar"><button type="button" id="btn-start" class="btn-primary">Start Scheduling Shift</button></div>
+  </section>
+
+  <section id="screen-game" hidden>
+    <div class="hud">
+      <div><strong id="r-kicker">Round 1 of 6</strong> · <span id="r-score" class="muted">Score: 100</span></div>
+      <div class="progress" aria-hidden="true"><div id="r-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <h2 id="r-title"></h2>
+      <p id="r-brief" class="muted"></p>
+      <div class="workspace">
+        <div>
+          <h3>Incoming Pod Spec</h3>
+          <div id="pod-yaml" class="yaml" tabindex="0" aria-label="Incoming Pod YAML"></div>
+          <div class="toolbar">
+            <button type="button" id="btn-hint" class="btn-ghost">Show hint (H)</button>
+          </div>
+          <div id="hint-box" class="hint-box" hidden></div>
+        </div>
+        <div>
+          <h3>Cluster Nodes — Choose Placement</h3>
+          <div id="nodes-grid" class="nodes-grid"></div>
+          <button type="button" id="btn-pending" class="pending-btn" data-choice="pending">
+            <span>Leave Pod <code>Pending</code> (Unschedulable — no node passes filters)</span>
+            <span class="keycap" aria-hidden="true" id="pending-key">4</span>
+          </button>
+        </div>
+      </div>
+      <div id="feedback" class="feedback" hidden>
+        <div id="fb-text"></div>
+        <pre id="fb-event" class="event-pre" hidden></pre>
+        <div class="toolbar"><button type="button" id="btn-next" class="btn-primary" hidden>Next Round (Enter)</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-end" class="card" hidden>
+    <span class="pill">Shift Complete</span>
+    <h2>Scheduler Shift Summary</h2>
+    <div class="end-grid">
+      <div class="rule">
+        <div class="score-big" id="end-score">100</div>
+        <p id="end-summary" class="muted"></p>
+        <h3>Key Takeaways</h3>
+        <ul class="cmd-list small">
+          <li>Scheduling filters on <strong>requests</strong> (allocatable minus already-requested), never momentary CPU usage.</li>
+          <li><code>NoSchedule</code> and <code>NoExecute</code> are hard taints; <code>PreferNoSchedule</code> is a soft preference.</li>
+          <li>Tolerations <em>allow</em> a Pod onto a tainted node; <code>nodeSelector</code> or affinity <em>attracts</em> it there.</li>
+          <li>When zero nodes pass filtering, the Pod stays <code>Pending</code> and logs <code>FailedScheduling</code>.</li>
+        </ul>
+      </div>
+      <div class="rule">
+        <h3>Prove It on a Real Cluster</h3>
+        <p class="small muted">Playing a game is optional practice, not evidence of skill. Run these commands in your CYB 400 lab to inspect real scheduling decisions:</p>
+        <ul class="cmd-list small">
+          <li><code>kubectl describe pod &lt;name&gt;</code> — read the <code>Events</code> section for <code>Scheduled</code> or <code>FailedScheduling</code> reasons.</li>
+          <li><code>kubectl describe node &lt;node&gt;</code> — inspect <code>Taints</code>, <code>Labels</code>, and <code>Allocated resources</code>.</li>
+          <li><code>kubectl taint nodes node1 dedicated=payments:NoSchedule</code> — apply a hard taint (append <code>-</code> to remove).</li>
+          <li><code>kubectl get events --sort-by=.lastTimestamp</code> — watch scheduler decisions across a namespace.</li>
+        </ul>
+        <div class="toolbar">
+          <button type="button" id="btn-replay" class="btn-primary">Play Again</button>
+          <a class="btn-ghost" href="../">Back to All Games</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>CYB 400 Kubernetes Administration and Security · Optional, ungraded practice · Synthetic cluster data · No login, cookies, or tracking.</footer>
+
+<script>
+'use strict';
+const ROUNDS = [
+  {
+    title: 'Round 1: Resource Requests Filter',
+    brief: 'A backend API Pod requests 600m CPU and 1Gi memory. Filter each node by remaining allocatable capacity.',
+    hint: 'Subtract requested CPU and memory from each node\x27s allocatable total. Both CPU AND memory must fit.',
+    podYaml: [
+      '<span class="yc"># api-worker Pod</span>',
+      '<span class="yk">kind:</span> <span class="ys">Pod</span>',
+      '<span class="yk">metadata:</span>',
+      '  <span class="yk">name:</span> <span class="ys">api-worker-7c</span>',
+      '<span class="yk">spec:</span>',
+      '  <span class="yk">containers:</span>',
+      '  - <span class="yk">name:</span> <span class="ys">api</span>',
+      '    <span class="yk">resources:</span>',
+      '      <span class="yk">requests:</span>',
+      '        <span class="yk">cpu:</span> <span class="yv">"600m"</span>',
+      '        <span class="yk">memory:</span> <span class="yv">"1Gi"</span>'
+    ].join('\n'),
+    nodes: [
+      { id:'worker-a', cpuUsed:1200, cpuTot:2000, memUsed:3584, memTot:4096, labels:['zone=a'], taints:[],
+        wrong:'worker-a has 800m CPU free, but only 512Mi memory free (4096 - 3584). The Pod requests 1Gi (1024Mi), so worker-a fails the memory filter.' },
+      { id:'worker-b', cpuUsed:1100, cpuTot:2000, memUsed:2048, memTot:4096, labels:['zone=b'], taints:[],
+        ok:'Correct! worker-b has 900m CPU free (>= 600m) and 2Gi memory free (>= 1Gi), with no blocking taints.' },
+      { id:'worker-c', cpuUsed:1800, cpuTot:2000, memUsed:1024, memTot:4096, labels:['zone=c'], taints:[],
+        wrong:'worker-c has plenty of memory (3Gi free), but only 200m CPU free. That is less than the 600m CPU request.' }
+    ],
+    answer: 'worker-b',
+    pendingWrong: 'worker-b has 900m CPU and 2Gi memory available, so the Pod does not need to stay Pending.',
+    event: 'Normal  Scheduled  default-scheduler  Successfully assigned default/api-worker-7c to worker-b'
+  },
+  {
+    title: 'Round 2: Hard Taint (NoSchedule)',
+    brief: 'A general web Pod has no tolerations. One node is reserved for GPU workloads with a NoSchedule taint.',
+    hint: 'A Pod without a matching toleration cannot be scheduled on a node with a NoSchedule taint, even if that node has the most free capacity.',
+    podYaml: [
+      '<span class="yc"># web-frontend Pod (no tolerations)</span>',
+      '<span class="yk">kind:</span> <span class="ys">Pod</span>',
+      '<span class="yk">metadata:</span>',
+      '  <span class="yk">name:</span> <span class="ys">web-frontend-9f</span>',
+      '<span class="yk">spec:</span>',
+      '  <span class="yk">containers:</span>',
+      '  - <span class="yk">name:</span> <span class="ys">nginx</span>',
+      '    <span class="yk">resources:</span>',
+      '      <span class="yk">requests:</span>',
+      '        <span class="yk">cpu:</span> <span class="yv">"500m"</span>',
+      '        <span class="yk">memory:</span> <span class="yv">"512Mi"</span>'
+    ].join('\n'),
+    nodes: [
+      { id:'gpu-node-1', cpuUsed:200, cpuTot:4000, memUsed:1024, memTot:8192, labels:['accelerator=gpu'], taints:[{text:'workload=gpu:NoSchedule', hard:true}],
+        wrong:'gpu-node-1 has plenty of room, but its hard taint workload=gpu:NoSchedule repels any Pod that lacks a matching toleration.' },
+      { id:'worker-1', cpuUsed:1800, cpuTot:2000, memUsed:2048, memTot:4096, labels:['tier=general'], taints:[],
+        wrong:'worker-1 has no taint, but only 200m CPU remains — not enough for the 500m request.' },
+      { id:'worker-2', cpuUsed:1200, cpuTot:2000, memUsed:2048, memTot:4096, labels:['tier=general'], taints:[],
+        ok:'Correct! worker-2 has 800m CPU and 2Gi memory free and no taint, so kube-scheduler places web-frontend-9f here.' }
+    ],
+    answer: 'worker-2',
+    pendingWrong: 'worker-2 is untainted and has enough CPU and memory, so the Pod can be scheduled.',
+    event: 'Normal  Scheduled  default-scheduler  Successfully assigned default/web-frontend-9f to worker-2'
+  },
+  {
+    title: 'Round 3: Toleration + nodeSelector',
+    brief: 'A payment processor Pod has both a toleration and a nodeSelector. Remember: tolerations permit, selectors attract.',
+    hint: 'Check BOTH constraints: the node must have label tier=pci AND any taint on it must be tolerated by the Pod.',
+    podYaml: [
+      '<span class="yc"># payment-svc Pod</span>',
+      '<span class="yk">kind:</span> <span class="ys">Pod</span>',
+      '<span class="yk">metadata:</span>',
+      '  <span class="yk">name:</span> <span class="ys">payment-svc-2a</span>',
+      '<span class="yk">spec:</span>',
+      '  <span class="yk">nodeSelector:</span>',
+      '    <span class="yk">tier:</span> <span class="ys">pci</span>',
+      '  <span class="yk">tolerations:</span>',
+      '  - <span class="yk">key:</span> <span class="ys">"dedicated"</span>',
+      '    <span class="yk">operator:</span> <span class="ys">"Equal"</span>',
+      '    <span class="yk">value:</span> <span class="ys">"payments"</span>',
+      '    <span class="yk">effect:</span> <span class="ys">"NoSchedule"</span>',
+      '  <span class="yk">containers:</span>',
+      '  - <span class="yk">name:</span> <span class="ys">pay</span>',
+      '    <span class="yk">resources:</span>',
+      '      <span class="yk">requests:</span>',
+      '        <span class="yk">cpu:</span> <span class="yv">"400m"</span>',
+      '        <span class="yk">memory:</span> <span class="yv">"512Mi"</span>'
+    ].join('\n'),
+    nodes: [
+      { id:'worker-general', cpuUsed:400, cpuTot:2000, memUsed:1024, memTot:4096, labels:['tier=general'], taints:[],
+        wrong:'worker-general is untainted, but it lacks the required label tier=pci specified by nodeSelector.' },
+      { id:'pci-node-1', cpuUsed:600, cpuTot:2000, memUsed:1024, memTot:4096, labels:['tier=pci'], taints:[{text:'dedicated=payments:NoSchedule', hard:true}],
+        ok:'Correct! pci-node-1 matches nodeSelector tier=pci, its taint matches the Pod\x27s Equal toleration, and it has room.' },
+      { id:'pci-node-2', cpuUsed:500, cpuTot:2000, memUsed:1024, memTot:4096, labels:['tier=pci'], taints:[{text:'dedicated=audit:NoSchedule', hard:true}],
+        wrong:'pci-node-2 has label tier=pci, but its taint value is "audit", which does not match Equal value "payments".' }
+    ],
+    answer: 'pci-node-1',
+    pendingWrong: 'pci-node-1 satisfies nodeSelector, toleration, and resource requests.',
+    event: 'Normal  Scheduled  default-scheduler  Successfully assigned payments/payment-svc-2a to pci-node-1'
+  },
+  {
+    title: 'Round 4: Operator "Exists" Across Taint Values',
+    brief: 'A security scanner Pod uses operator: Exists for taint key "zone" and requests 2Gi of memory.',
+    hint: 'With operator: Exists, any value for key "zone" is tolerated — so check which tainted node also has 2Gi free memory.',
+    podYaml: [
+      '<span class="yc"># net-scanner Pod</span>',
+      '<span class="yk">kind:</span> <span class="ys">Pod</span>',
+      '<span class="yk">metadata:</span>',
+      '  <span class="yk">name:</span> <span class="ys">net-scanner-4d</span>',
+      '<span class="yk">spec:</span>',
+      '  <span class="yk">tolerations:</span>',
+      '  - <span class="yk">key:</span> <span class="ys">"zone"</span>',
+      '    <span class="yk">operator:</span> <span class="ys">"Exists"</span>',
+      '    <span class="yk">effect:</span> <span class="ys">"NoSchedule"</span>',
+      '  <span class="yk">containers:</span>',
+      '  - <span class="yk">name:</span> <span class="ys">scanner</span>',
+      '    <span class="yk">resources:</span>',
+      '      <span class="yk">requests:</span>',
+      '        <span class="yk">cpu:</span> <span class="yv">"500m"</span>',
+      '        <span class="yk">memory:</span> <span class="yv">"2Gi"</span>'
+    ].join('\n'),
+    nodes: [
+      { id:'sec-restricted', cpuUsed:500, cpuTot:2000, memUsed:3072, memTot:4096, labels:['zone=restricted'], taints:[{text:'zone=restricted:NoSchedule', hard:true}],
+        wrong:'The Pod tolerates zone=restricted via Exists, but sec-restricted only has 1Gi memory free (needs 2Gi).' },
+      { id:'sec-dmz', cpuUsed:600, cpuTot:2000, memUsed:1024, memTot:4096, labels:['zone=dmz'], taints:[{text:'zone=dmz:NoSchedule', hard:true}],
+        ok:'Correct! operator: Exists matches any value for key "zone" (including "dmz"), and sec-dmz has 3Gi memory and 1400m CPU free.' },
+      { id:'worker-std', cpuUsed:1900, cpuTot:2000, memUsed:1024, memTot:4096, labels:['zone=std'], taints:[],
+        wrong:'worker-std is untainted, but only 100m CPU is free — less than the 500m request.' }
+    ],
+    answer: 'sec-dmz',
+    pendingWrong: 'sec-dmz passes both the Exists toleration and the 2Gi memory check.',
+    event: 'Normal  Scheduled  default-scheduler  Successfully assigned security/net-scanner-4d to sec-dmz'
+  },
+  {
+    title: 'Round 5: Soft Taint (PreferNoSchedule)',
+    brief: 'An untolerated batch job needs 500m CPU and 512Mi memory. Compare PreferNoSchedule vs. NoSchedule when untainted nodes are full.',
+    hint: 'PreferNoSchedule is a soft preference: the scheduler avoids the node if possible, but WILL use it when no better node fits.',
+    podYaml: [
+      '<span class="yc"># nightly-report Pod (no tolerations)</span>',
+      '<span class="yk">kind:</span> <span class="ys">Pod</span>',
+      '<span class="yk">metadata:</span>',
+      '  <span class="yk">name:</span> <span class="ys">nightly-report-1b</span>',
+      '<span class="yk">spec:</span>',
+      '  <span class="yk">containers:</span>',
+      '  - <span class="yk">name:</span> <span class="ys">report</span>',
+      '    <span class="yk">resources:</span>',
+      '      <span class="yk">requests:</span>',
+      '        <span class="yk">cpu:</span> <span class="yv">"500m"</span>',
+      '        <span class="yk">memory:</span> <span class="yv">"512Mi"</span>'
+    ].join('\n'),
+    nodes: [
+      { id:'worker-1', cpuUsed:1700, cpuTot:2000, memUsed:2048, memTot:4096, labels:['pool=std'], taints:[],
+        wrong:'worker-1 has no taint, but only 300m CPU is free (Pod requests 500m).' },
+      { id:'worker-2', cpuUsed:800, cpuTot:2000, memUsed:1024, memTot:4096, labels:['pool=std'], taints:[{text:'maintenance=planned:PreferNoSchedule', hard:false}],
+        ok:'Correct! PreferNoSchedule is a soft taint. Since no untainted node can fit the Pod, kube-scheduler falls back to worker-2.' },
+      { id:'worker-3', cpuUsed:400, cpuTot:2000, memUsed:1024, memTot:4096, labels:['pool=std'], taints:[{text:'maintenance=urgent:NoSchedule', hard:true}],
+        wrong:'worker-3 has a hard NoSchedule taint, which strictly blocks Pods without a matching toleration.' }
+    ],
+    answer: 'worker-2',
+    pendingWrong: 'PreferNoSchedule does not block scheduling when no untainted node fits — worker-2 is eligible.',
+    event: 'Normal  Scheduled  default-scheduler  Successfully assigned batch/nightly-report-1b to worker-2'
+  },
+  {
+    title: 'Round 6: All Nodes Filtered Out',
+    brief: 'A memory-intensive analytics Pod requests 1000m CPU and 2Gi memory, with no tolerations. Check every node carefully.',
+    hint: 'Do not force a placement! Verify every node against CPU, memory, and hard taints (NoSchedule and NoExecute).',
+    podYaml: [
+      '<span class="yc"># log-indexer Pod (no tolerations)</span>',
+      '<span class="yk">kind:</span> <span class="ys">Pod</span>',
+      '<span class="yk">metadata:</span>',
+      '  <span class="yk">name:</span> <span class="ys">log-indexer-8e</span>',
+      '<span class="yk">spec:</span>',
+      '  <span class="yk">containers:</span>',
+      '  - <span class="yk">name:</span> <span class="ys">indexer</span>',
+      '    <span class="yk">resources:</span>',
+      '      <span class="yk">requests:</span>',
+      '        <span class="yk">cpu:</span> <span class="yv">"1000m"</span>',
+      '        <span class="yk">memory:</span> <span class="yv">"2Gi"</span>'
+    ].join('\n'),
+    nodes: [
+      { id:'worker-1', cpuUsed:1400, cpuTot:2000, memUsed:1024, memTot:4096, labels:['pool=std'], taints:[],
+        wrong:'worker-1 only has 600m CPU free (2000 - 1400), which fails the 1000m CPU request.' },
+      { id:'worker-2', cpuUsed:400, cpuTot:4000, memUsed:1024, memTot:8192, labels:['pool=isolated'], taints:[{text:'env=prod-only:NoSchedule', hard:true}],
+        wrong:'worker-2 has enough resources, but its hard NoSchedule taint is not tolerated by log-indexer-8e.' },
+      { id:'worker-3', cpuUsed:200, cpuTot:4000, memUsed:1024, memTot:8192, labels:['pool=draining'], taints:[{text:'node.kubernetes.io/unreachable:NoExecute', hard:true}],
+        wrong:'worker-3 has a NoExecute taint, which both prevents new scheduling and evicts non-tolerating Pods.' }
+    ],
+    answer: 'pending',
+    pendingOk: 'Correct! Zero nodes pass all filters (1 Insufficient cpu, 2 untolerated taints). The Pod remains Pending until capacity opens or specs/taints change.',
+    event: 'Warning  FailedScheduling  default-scheduler  0/3 nodes are available: 1 Insufficient cpu, 2 node(s) had untolerated taint. preemption: 0/3 nodes are available.'
+  }
+];
+
+let state = { round: 0, score: 100, firstTry: 0, solved: false, tried: new Set() };
+const $ = function(id){ return document.getElementById(id); };
+const announce = function(msg){ const el = $('live'); el.textContent = ''; setTimeout(function(){ el.textContent = msg; }, 25); };
+const fmtMem = function(mi){ return (mi >= 1024 && mi % 1024 === 0) ? (mi / 1024) + 'Gi' : mi + 'Mi'; };
+
+function showScreen(name) {
+  ['start', 'game', 'end'].forEach(function(s){ $('screen-' + s).hidden = (s !== name); });
+  $('btn-restart-top').hidden = (name !== 'game');
+}
+
+function startGame() {
+  state = { round: 0, score: 100, firstTry: 0, solved: false, tried: new Set() };
+  showScreen('game');
+  renderRound();
+}
+
+function renderRound() {
+  const r = ROUNDS[state.round];
+  state.solved = false;
+  state.tried = new Set();
+  $('r-kicker').textContent = 'Round ' + (state.round + 1) + ' of ' + ROUNDS.length;
+  $('r-score').textContent = 'Score: ' + state.score;
+  $('r-bar').style.width = ((state.round / ROUNDS.length) * 100) + '%';
+  $('r-title').textContent = r.title;
+  $('r-brief').textContent = r.brief;
+  $('pod-yaml').innerHTML = r.podYaml;
+  $('hint-box').hidden = true;
+  $('hint-box').textContent = r.hint;
+  $('btn-hint').textContent = 'Show hint (H)';
+  $('feedback').hidden = true;
+  $('feedback').className = 'feedback';
+  $('btn-next').hidden = true;
+  $('fb-event').hidden = true;
+
+  const grid = $('nodes-grid');
+  grid.innerHTML = '';
+  r.nodes.forEach(function(n, idx) {
+    const cpuFree = n.cpuTot - n.cpuUsed;
+    const memFree = n.memTot - n.memUsed;
+    const cpuPct = Math.round((n.cpuUsed / n.cpuTot) * 100);
+    const memPct = Math.round((n.memUsed / n.memTot) * 100);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'node-card';
+    btn.dataset.choice = n.id;
+    const chips = n.labels.map(function(l){ return '<span class="chip lbl">' + l + '</span>'; })
+      .concat(n.taints.length ? n.taints.map(function(t){ return '<span class="chip ' + (t.hard ? 'taint-hard' : 'taint-soft') + '">taint: ' + t.text + '</span>'; }) : ['<span class="chip">no taints</span>'])
+      .join('');
+    btn.innerHTML =
+      '<div class="node-head"><span class="node-name">' + n.id + '</span><span class="keycap" aria-hidden="true">' + (idx + 1) + '</span></div>' +
+      '<div class="meter"><div class="meter-lbl"><span>CPU req ' + n.cpuUsed + 'm/' + n.cpuTot + 'm</span><span>' + cpuFree + 'm free</span></div>' +
+      '<div class="bar"><span class="' + (cpuPct >= 85 ? 'bar-full' : 'bar-cpu') + '" style="width:' + cpuPct + '%"></span></div></div>' +
+      '<div class="meter"><div class="meter-lbl"><span>Mem req ' + fmtMem(n.memUsed) + '/' + fmtMem(n.memTot) + '</span><span>' + fmtMem(memFree) + ' free</span></div>' +
+      '<div class="bar"><span class="' + (memPct >= 85 ? 'bar-full' : 'bar-mem') + '" style="width:' + memPct + '%"></span></div></div>' +
+      '<div class="chips">' + chips + '</div>';
+    btn.addEventListener('click', function(){ choose(n.id); });
+    grid.appendChild(btn);
+  });
+
+  const pBtn = $('btn-pending');
+  pBtn.className = 'pending-btn';
+  pBtn.disabled = false;
+  $('pending-key').textContent = String(r.nodes.length + 1);
+  announce(r.title + '. ' + r.brief);
+}
+
+function choose(choiceId) {
+  if (state.solved) return;
+  const r = ROUNDS[state.round];
+  const isOk = choiceId === r.answer;
+  const btn = choiceId === 'pending'
+    ? $('btn-pending')
+    : $('nodes-grid').querySelector('[data-choice="' + choiceId + '"]');
+  const fb = $('feedback');
+  fb.hidden = false;
+
+  if (isOk) {
+    state.solved = true;
+    if (state.tried.size === 0) state.firstTry++;
+    if (btn) btn.classList.add('correct');
+    fb.className = 'feedback ok';
+    const msg = choiceId === 'pending' ? r.pendingOk : r.nodes.find(function(n){ return n.id === choiceId; }).ok;
+    $('fb-text').innerHTML = '<strong>Scheduled decision verified:</strong> ' + msg;
+    $('fb-event').textContent = r.event;
+    $('fb-event').hidden = false;
+    $('btn-next').hidden = false;
+    $('btn-next').textContent = state.round === ROUNDS.length - 1 ? 'View Shift Summary (Enter)' : 'Next Round (Enter)';
+    $('r-bar').style.width = (((state.round + 1) / ROUNDS.length) * 100) + '%';
+    document.querySelectorAll('.node-card, #btn-pending').forEach(function(b){ b.disabled = true; });
+    announce('Correct. ' + msg);
+    $('btn-next').focus();
+  } else {
+    if (!state.tried.has(choiceId)) {
+      state.tried.add(choiceId);
+      state.score = Math.max(40, state.score - 8);
+      $('r-score').textContent = 'Score: ' + state.score;
+    }
+    if (btn) { btn.classList.add('wrong'); btn.disabled = true; }
+    fb.className = 'feedback bad';
+    const reason = choiceId === 'pending' ? r.pendingWrong : r.nodes.find(function(n){ return n.id === choiceId; }).wrong;
+    $('fb-text').innerHTML = '<strong>Not quite:</strong> ' + reason;
+    $('fb-event').hidden = true;
+    announce('Not quite. ' + reason);
+  }
+}
+
+function nextRound() {
+  if (!state.solved) return;
+  if (state.round + 1 < ROUNDS.length) {
+    state.round++;
+    renderRound();
+  } else {
+    showScreen('end');
+    $('end-score').textContent = state.score + ' / 100';
+    $('end-summary').textContent = 'You solved all ' + ROUNDS.length + ' scheduling rounds (' + state.firstTry + ' of ' + ROUNDS.length + ' on the first try).';
+    announce('Shift complete. Score ' + state.score + ' out of 100.');
+  }
+}
+
+$('btn-start').addEventListener('click', startGame);
+$('btn-restart-top').addEventListener('click', startGame);
+$('btn-replay').addEventListener('click', startGame);
+$('btn-pending').addEventListener('click', function(){ choose('pending'); });
+$('btn-next').addEventListener('click', nextRound);
+$('btn-hint').addEventListener('click', function(){
+  const h = $('hint-box');
+  h.hidden = !h.hidden;
+  $('btn-hint').textContent = h.hidden ? 'Show hint (H)' : 'Hide hint (H)';
+});
+
+document.addEventListener('keydown', function(e){
+  if ($('screen-game').hidden) return;
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  const r = ROUNDS[state.round];
+  if (e.key >= '1' && e.key <= '4') {
+    const idx = Number(e.key) - 1;
+    if (idx < r.nodes.length) choose(r.nodes[idx].id);
+    else if (idx === r.nodes.length) choose('pending');
+  } else if (e.key.toLowerCase() === 'h') {
+    $('btn-hint').click();
+  } else if (e.key === 'Enter' && state.solved) {
+    e.preventDefault();
+    nextRound();
+  }
+});
+</script>
+</body>
+</html>

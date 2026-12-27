@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Optional ungraded CYB 331 practice game: inspect S3 Block Public Access, Object Ownership, ACLs, and bucket policies to diagnose and remediate public storage exposure.">
+<title>Bucket Lockdown: Public Storage Audit | CYB 331 Module 4</title>
+<style>
+  :root{
+    --bg:#120d0a; --panel:#1d1612; --panel2:#271d18; --ink:#fff5ec; --muted:#c8b4a4;
+    --accent:#ff8c42; --accent2:#ff6b7a; --green:#48d597; --yellow:#ffd166; --red:#ff6b7a; --cyan:#34d6ff;
+    --border:rgba(255,255,255,.14); --shadow:0 16px 40px rgba(0,0,0,.35);
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font-family:var(--sans);line-height:1.55;min-height:100vh;
+    background:radial-gradient(circle at 15% 0%,rgba(255,140,66,.15),transparent 35%),radial-gradient(circle at 88% 12%,rgba(255,107,122,.12),transparent 28%),var(--bg)}
+  .skip{position:absolute;left:-9999px;top:0;background:var(--yellow);color:#04101d;padding:10px 14px;font-weight:800;z-index:99}
+  .skip:focus{left:12px;top:12px;border-radius:10px}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  a{color:var(--accent)}
+  code,.mono{font-family:var(--mono)}
+  button{font:inherit;color:inherit;cursor:pointer}
+  button:focus-visible,a:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+  .topbar{border-bottom:1px solid var(--border);background:rgba(18,13,10,.9);position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
+  .nav{max-width:1160px;margin:auto;padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800}
+  .hex{width:32px;height:32px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));clip-path:polygon(25% 6%,75% 6%,100% 50%,75% 94%,25% 94%,0 50%);color:#190a02;font-weight:900;font-size:.9rem}
+  .nav-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pill{font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,140,66,.35);color:var(--accent);background:rgba(255,140,66,.09)}
+  .btn-ghost{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-height:44px;font-weight:650;font-size:.9rem;text-decoration:none;display:inline-flex;align-items:center}
+  .btn-ghost:hover{background:rgba(255,255,255,.1)}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#190a02;border:0;border-radius:12px;padding:11px 18px;min-height:44px;font-weight:800;font-size:.98rem}
+  .btn-primary:hover{filter:brightness(1.07)}
+  .shell{max-width:1160px;margin:auto;padding:22px 18px 56px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02));border:1px solid var(--border);border-radius:18px;padding:22px;box-shadow:var(--shadow)}
+  h1{font-size:clamp(1.9rem,4.5vw,3rem);line-height:1.08;letter-spacing:-.03em;margin:12px 0}
+  h2{margin:0 0 8px;font-size:1.35rem}
+  h3{margin:0 0 8px;font-size:1.02rem}
+  .muted{color:var(--muted)}
+  .small{font-size:.86rem}
+  .lead{font-size:1.05rem;color:var(--muted);max-width:760px}
+  .rule-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+  .rule{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px}
+  .rule b{color:var(--accent);display:block;margin-bottom:4px}
+  .hud{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .progress{flex:1;min-width:180px;height:10px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+  .progress > div{height:100%;background:linear-gradient(90deg,var(--accent),var(--green));transition:width .25s ease}
+  .inspect-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px;align-items:start;margin-top:12px}
+  .panel-box{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px}
+  .bpa-list{display:grid;gap:6px;margin-top:8px}
+  .bpa-row{display:flex;justify-content:space-between;align-items:center;gap:8px;font-family:var(--mono);font-size:.8rem;padding:6px 9px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid var(--border)}
+  .flag-on{color:var(--green);font-weight:800}
+  .flag-off{color:var(--red);font-weight:800}
+  .meta-line{margin-top:10px;font-size:.85rem;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid var(--border)}
+  .json-pre{background:#0c0806;border:1px solid var(--border);border-radius:12px;padding:12px;font-family:var(--mono);font-size:.8rem;line-height:1.48;overflow-x:auto;white-space:pre;color:#f8e6d8;margin:6px 0 0}
+  .choices{display:grid;gap:10px;margin-top:12px}
+  .choice{text-align:left;background:var(--panel);border:2px solid var(--border);border-radius:14px;padding:12px 14px;min-height:48px;display:flex;align-items:flex-start;gap:11px}
+  .choice:hover:not(:disabled){border-color:var(--accent);background:var(--panel2)}
+  .choice.correct{border-color:var(--green);background:rgba(72,213,151,.11)}
+  .choice.wrong{border-color:var(--red);background:rgba(255,107,122,.10);opacity:.85}
+  .keycap{font-family:var(--mono);font-size:.78rem;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.08);border:1px solid var(--border);flex-shrink:0}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  .hint-box{margin-top:10px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,209,102,.35);background:rgba(255,209,102,.08);color:#ffe7a8;font-size:.9rem}
+  .feedback{margin-top:14px;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:var(--panel)}
+  .feedback.ok{border-color:rgba(72,213,151,.5);background:rgba(72,213,151,.09)}
+  .feedback.bad{border-color:rgba(255,107,122,.5);background:rgba(255,107,122,.09)}
+  .end-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+  .score-big{font-size:2.4rem;font-weight:900;color:var(--green);line-height:1}
+  .cmd-list{margin:8px 0 0;padding-left:1.1rem}
+  .cmd-list li{margin:6px 0}
+  kbd{font-family:var(--mono);border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:0 6px;background:rgba(255,255,255,.06);font-size:.85em}
+  footer{max-width:1160px;margin:24px auto 0;padding:14px 18px 34px;border-top:1px solid var(--border);color:var(--muted);font-size:.84rem}
+  @media (max-width:860px){.inspect-grid,.rule-grid,.end-grid{grid-template-columns:1fr}}
+  @media (max-width:520px){.shell{padding:14px 12px 44px}.card{padding:14px}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to game</a>
+<div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+<header class="topbar">
+  <div class="nav">
+    <div class="brand"><div class="hex" aria-hidden="true">B</div><div>Bucket Lockdown: Public Storage Audit</div></div>
+    <div class="nav-right">
+      <span class="pill">CYB 331 · Module 4 · optional practice</span>
+      <a class="btn-ghost" href="../">← All games</a>
+      <button type="button" id="btn-restart-top" class="btn-ghost" hidden>Restart</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="shell">
+  <section id="screen-start" class="card">
+    <span class="pill">Optional · Ungraded · Runs offline · No data collected</span>
+    <h1>Inspect S3 buckets before sensitive data leaks.</h1>
+    <p class="lead">Misconfigured cloud object storage remains one of the most frequent cloud data breaches. Audit five synthetic Amazon S3 bucket configurations — checking <strong>S3 Block Public Access</strong>, <strong>Object Ownership (ACLs)</strong>, and <strong>Bucket Policies</strong> — to pinpoint real exposures and avoid false positives.</p>
+    <div class="rule-grid">
+      <div class="rule"><b>1. Block Public Access overrides</b>All 4 S3 Block Public Access flags act as a guardrail that overrides public ACLs and public bucket policies at the account or bucket level.</div>
+      <div class="rule"><b>2. Disable legacy ACLs</b>Modern S3 defaults to <code>BucketOwnerEnforced</code>, which disables ACLs entirely so access is governed solely by IAM and bucket policies.</div>
+      <div class="rule"><b>3. Read Principals &amp; Conditions</b><code>"Principal": "*"</code> or <code>{"AWS": "*"}</code> without a restricting <code>Condition</code> exposes a bucket — even for <code>s3:ListBucket</code>.</div>
+    </div>
+    <p class="small muted">5 bucket audits · About 10 minutes · Keyboard: <kbd>1</kbd>–<kbd>4</kbd> choose answer, <kbd>H</kbd> hint, <kbd>Enter</kbd> next bucket.</p>
+    <div class="toolbar"><button type="button" id="btn-start" class="btn-primary">Start Storage Audit</button></div>
+  </section>
+
+  <section id="screen-game" hidden>
+    <div class="hud">
+      <div><strong id="r-kicker">Bucket 1 of 5</strong> · <span id="r-score" class="muted">Score: 100</span></div>
+      <div class="progress" aria-hidden="true"><div id="r-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <h2 id="r-title"></h2>
+      <p id="r-brief" class="muted"></p>
+      <div class="inspect-grid">
+        <div class="panel-box">
+          <h3>Bucket Controls &amp; Ownership</h3>
+          <div class="small muted mono" id="b-name"></div>
+          <div id="bpa-list" class="bpa-list"></div>
+          <div class="meta-line" id="b-own"></div>
+          <div class="meta-line" id="b-acl"></div>
+        </div>
+        <div class="panel-box">
+          <h3>Bucket Policy JSON</h3>
+          <pre id="b-policy" class="json-pre" tabindex="0" aria-label="Bucket policy JSON"></pre>
+        </div>
+      </div>
+      <h3 id="q-prompt" style="margin-top:16px"></h3>
+      <div id="choices" class="choices"></div>
+      <div class="toolbar">
+        <button type="button" id="btn-hint" class="btn-ghost">Show hint (H)</button>
+      </div>
+      <div id="hint-box" class="hint-box" hidden></div>
+      <div id="feedback" class="feedback" hidden>
+        <div id="fb-text"></div>
+        <div class="toolbar"><button type="button" id="btn-next" class="btn-primary" hidden>Next Bucket (Enter)</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-end" class="card" hidden>
+    <span class="pill">Audit Complete</span>
+    <h2>Public Storage Audit Summary</h2>
+    <div class="end-grid">
+      <div class="rule">
+        <div class="score-big" id="end-score">100</div>
+        <p id="end-summary" class="muted"></p>
+        <h3>Key Takeaways</h3>
+        <ul class="cmd-list small">
+          <li>Keep all four <strong>S3 Block Public Access</strong> settings enabled at the account level unless a specific bucket has a documented public requirement.</li>
+          <li>Use <code>BucketOwnerEnforced</code> to disable legacy S3 ACLs (<code>AllUsers</code> / <code>AuthenticatedUsers</code>).</li>
+          <li>Exposing <code>s3:ListBucket</code> leaks filenames and metadata even if <code>s3:GetObject</code> is denied.</li>
+          <li>Private S3 buckets served via <strong>CloudFront OAC</strong> stay locked down with Block Public Access enabled.</li>
+        </ul>
+      </div>
+      <div class="rule">
+        <h3>Audit Real Buckets with AWS CLI</h3>
+        <p class="small muted">Playing a game is optional practice, not evidence of skill. Verify bucket settings in your CYB 331 cloud lab:</p>
+        <ul class="cmd-list small">
+          <li><code>aws s3api get-public-access-block --bucket &lt;name&gt;</code> — check all 4 Block Public Access switches.</li>
+          <li><code>aws s3api get-bucket-policy-status --bucket &lt;name&gt;</code> — check whether AWS evaluates the policy as <code>IsPublic: true</code>.</li>
+          <li><code>aws s3api get-bucket-ownership-controls --bucket &lt;name&gt;</code> — confirm <code>BucketOwnerEnforced</code>.</li>
+          <li>Use <strong>IAM Access Analyzer</strong> for S3 to continuously detect unintended external or public bucket access.</li>
+        </ul>
+        <div class="toolbar">
+          <button type="button" id="btn-replay" class="btn-primary">Play Again</button>
+          <a class="btn-ghost" href="../">Back to All Games</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>CYB 331 Cloud Security · Optional, ungraded practice · Synthetic AWS account 111122223333 · No login, cookies, or tracking.</footer>
+
+<script>
+'use strict';
+const ROUNDS = [
+  {
+    title: 'Bucket 1: Financial Reports Archive',
+    brief: 'An internal reporting app uploads quarterly PDFs here. Audit the settings and choose the best remediation.',
+    bucket: 's3://campus-finance-reports-prod',
+    bpa: { BlockPublicAcls:true, IgnorePublicAcls:true, BlockPublicPolicy:false, RestrictPublicBuckets:false },
+    ownership: 'BucketOwnerEnforced (ACLs disabled)',
+    acl: 'Disabled (BucketOwnerEnforced)',
+    policy: [
+      '{',
+      '  "Version": "2012-10-17",',
+      '  "Statement": [{',
+      '    "Sid": "TempReadForDemo",',
+      '    "Effect": "Allow",',
+      '    "Principal": "*",',
+      '    "Action": "s3:GetObject",',
+      '    "Resource": "arn:aws:s3:::campus-finance-reports-prod/*"',
+      '  }]',
+      '}'
+    ].join('\n'),
+    prompt: 'What makes this bucket publicly exposed, and how should you fix it?',
+    hint: 'Check BlockPublicPolicy / RestrictPublicBuckets and the Bucket Policy Principal field.',
+    choices: [
+      { id:'a', ok:true, label:'BlockPublicPolicy/RestrictPublicBuckets are OFF and the bucket policy allows Principal "*" on s3:GetObject; remove the wildcard statement and enable all 4 Block Public Access settings.',
+        fb:'Correct! Anyone on the internet who guesses or discovers an object key can download PDFs. Removing Principal "*" and turning on all 4 Block Public Access switches closes the leak.' },
+      { id:'b', ok:false, label:'Legacy ACLs are exposing the bucket; disable ACLs.',
+        fb:'Look at Object Ownership: BucketOwnerEnforced is already on (ACLs are disabled). The leak is in the Bucket Policy.' },
+      { id:'c', ok:false, label:'The bucket is safe because s3:ListBucket is not granted.',
+        fb:'Security by obscurity is not protection! Public s3:GetObject still exposes any predictable or leaked object URL.' },
+      { id:'d', ok:false, label:'Enable S3 Versioning to block anonymous downloads.',
+        fb:'Versioning protects against accidental overwrites/deletes, not public read access.' }
+    ]
+  },
+  {
+    title: 'Bucket 2: Legacy Student Uploads Bucket',
+    brief: 'The bucket policy is empty, so the team assumed this bucket is private. Look closely at Object Ownership and ACLs.',
+    bucket: 's3://campus-legacy-uploads-2021',
+    bpa: { BlockPublicAcls:false, IgnorePublicAcls:false, BlockPublicPolicy:true, RestrictPublicBuckets:true },
+    ownership: 'BucketOwnerPreferred (ACLs enabled)',
+    acl: 'Objects uploaded with canned ACL: public-read (Grantee: AllUsers -> READ)',
+    policy: '// No bucket policy attached',
+    prompt: 'Is this bucket private, and what is the cleanest modern remediation?',
+    hint: 'BlockPublicPolicy is ON, but BlockPublicAcls and IgnorePublicAcls are OFF — and ACLs are still enabled!',
+    choices: [
+      { id:'a', ok:false, label:'It is private because there is no bucket policy.',
+        fb:'No — when ACLs are enabled and IgnorePublicAcls is false, object-level public-read ACLs still grant anonymous READ access!' },
+      { id:'b', ok:true, label:'Public via legacy object ACLs (AllUsers); turn ON BlockPublicAcls & IgnorePublicAcls and switch Object Ownership to BucketOwnerEnforced to disable ACLs.',
+        fb:'Correct! Turning on BlockPublicAcls + IgnorePublicAcls immediately blocks public ACL access, and BucketOwnerEnforced disables ACLs permanently.' },
+      { id:'c', ok:false, label:'Attach a bucket policy allowing Principal "*" so IAM overrides the ACL.',
+        fb:'Adding Principal "*" would make the bucket even more public!' },
+      { id:'d', ok:false, label:'Turn off BlockPublicPolicy so you can inspect the bucket.',
+        fb:'Never turn off BlockPublicPolicy; it is not blocking your admin inspection and protects against public policies.' }
+    ]
+  },
+  {
+    title: 'Bucket 3: HR Export Staging Bucket',
+    brief: 'A developer removed s3:GetObject from the public statement and says "nobody can download files now, so we are fine." Verify that claim.',
+    bucket: 's3://hr-payroll-staging-111122223333',
+    bpa: { BlockPublicAcls:true, IgnorePublicAcls:true, BlockPublicPolicy:false, RestrictPublicBuckets:false },
+    ownership: 'BucketOwnerEnforced (ACLs disabled)',
+    acl: 'Disabled (BucketOwnerEnforced)',
+    policy: [
+      '{',
+      '  "Version": "2012-10-17",',
+      '  "Statement": [{',
+      '    "Sid": "AllowCheck",',
+      '    "Effect": "Allow",',
+      '    "Principal": "*",',
+      '    "Action": "s3:ListBucket",',
+      '    "Resource": "arn:aws:s3:::hr-payroll-staging-111122223333"',
+      '  }]',
+      '}'
+    ].join('\n'),
+    prompt: 'What is the security risk here?',
+    hint: 'Even without s3:GetObject, what does s3:ListBucket return to an anonymous caller?',
+    choices: [
+      { id:'a', ok:false, label:'No risk — without s3:GetObject, no sensitive information can leak.',
+        fb:'False! s3:ListBucket returns every object key (filename), size, and last-modified date in the bucket.' },
+      { id:'b', ok:false, label:'Anonymous users can delete all objects in the bucket.',
+        fb:'s3:ListBucket does not grant s3:DeleteObject, though it is still a serious information disclosure.' },
+      { id:'c', ok:true, label:'Public s3:ListBucket leaks the full directory of object names (metadata disclosure such as payroll/employee filenames); remove the public policy and enable Block Public Access.',
+        fb:'Correct! Listing a bucket exposes sensitive filenames, customer IDs, and internal structure — and AWS flags the bucket as public.' },
+      { id:'d', ok:false, label:'This policy is invalid because Resource is missing /*.',
+        fb:'s3:ListBucket applies to the bucket ARN itself (without /*), so the policy IS valid and active!' }
+    ]
+  },
+  {
+    title: 'Bucket 4: Partner Data Exchange',
+    brief: 'An engineer meant to share this bucket with a partner AWS account (999988887777), but wrote the policy below.',
+    bucket: 's3://partner-exchange-111122223333',
+    bpa: { BlockPublicAcls:true, IgnorePublicAcls:true, BlockPublicPolicy:false, RestrictPublicBuckets:false },
+    ownership: 'BucketOwnerEnforced (ACLs disabled)',
+    acl: 'Disabled (BucketOwnerEnforced)',
+    policy: [
+      '{',
+      '  "Version": "2012-10-17",',
+      '  "Statement": [{',
+      '    "Sid": "PartnerRead",',
+      '    "Effect": "Allow",',
+      '    "Principal": { "AWS": "*" },',
+      '    "Action": "s3:GetObject",',
+      '    "Resource": "arn:aws:s3:::partner-exchange-111122223333/*"',
+      '  }]',
+      '}'
+    ].join('\n'),
+    prompt: 'Why does this bucket fail the security review?',
+    hint: 'Does {"AWS": "*"} mean "only principals in my AWS account" or "anyone in the world"?',
+    choices: [
+      { id:'a', ok:true, label:'{"AWS": "*"} with no Condition grants access to EVERY anonymous and AWS user worldwide (same as Principal "*"); restrict Principal to arn:aws:iam::999988887777:role/PartnerReader and enable Block Public Access.',
+        fb:'Correct! In S3 bucket policies, {"AWS": "*"} without a Condition is effectively public. Scoping Principal to the specific partner role ARN allows cross-account access while keeping Block Public Access ON!' },
+      { id:'b', ok:false, label:'{"AWS": "*"} only allows IAM users inside your own account 111122223333.',
+        fb:'Common trap! {"AWS": "*"} means ANY principal (even anonymous callers), not just your own account.' },
+      { id:'c', ok:false, label:'Cross-account S3 access always requires disabling BlockPublicPolicy.',
+        fb:'False! A policy scoped to a specific partner account or role ARN is NOT public, so all 4 Block Public Access settings can stay ON.' },
+      { id:'d', ok:false, label:'You must use ACLs instead of bucket policies for partner sharing.',
+        fb:'AWS recommends disabling ACLs (BucketOwnerEnforced) and using scoped bucket policies.' }
+    ]
+  },
+  {
+    title: 'Bucket 5: Campus Public Docs Website (False-Positive Check)',
+    brief: 'A junior analyst flagged this bucket because it serves public course documentation through Amazon CloudFront. Inspect it carefully before changing anything!',
+    bucket: 's3://campus-docs-origin-111122223333',
+    bpa: { BlockPublicAcls:true, IgnorePublicAcls:true, BlockPublicPolicy:true, RestrictPublicBuckets:true },
+    ownership: 'BucketOwnerEnforced (ACLs disabled)',
+    acl: 'Disabled (BucketOwnerEnforced)',
+    policy: [
+      '{',
+      '  "Version": "2012-10-17",',
+      '  "Statement": [{',
+      '    "Sid": "AllowCloudFrontOACOnly",',
+      '    "Effect": "Allow",',
+      '    "Principal": { "Service": "cloudfront.amazonaws.com" },',
+      '    "Action": "s3:GetObject",',
+      '    "Resource": "arn:aws:s3:::campus-docs-origin-111122223333/*",',
+      '    "Condition": {',
+      '      "StringEquals": {',
+      '        "AWS:SourceArn": "arn:aws:cloudfront::111122223333:distribution/E12345EXAMPLE"',
+      '      }',
+      '    }',
+      '  }]',
+      '}'
+    ].join('\n'),
+    prompt: 'What is the right audit verdict for this bucket?',
+    hint: 'Check all 4 Block Public Access switches, Object Ownership, and the CloudFront SourceArn Condition.',
+    choices: [
+      { id:'a', ok:false, label:'Publicly exposed — delete the bucket policy immediately.',
+        fb:'Deleting this policy would break the CloudFront website unnecessarily! Look at the Principal and Condition.' },
+      { id:'b', ok:false, label:'Misconfigured — turn off BlockPublicPolicy so CloudFront can read it.',
+        fb:'BlockPublicPolicy does NOT block CloudFront OAC because the policy is scoped to a specific distribution ARN, not public.' },
+      { id:'c', ok:true, label:'Properly secured (false positive) — all 4 Block Public Access flags are ON, ACLs are disabled, and only the specific CloudFront distribution ARN can read objects via OAC.',
+        fb:'Correct! This is the recommended AWS pattern for serving static content: keep the S3 origin completely private and allow only your specific CloudFront distribution via Origin Access Control (OAC).' },
+      { id:'d', ok:false, label:'Insecure because cloudfront.amazonaws.com is a wildcard.',
+        fb:'The AWS:SourceArn Condition locks access down to one exact distribution in account 111122223333.' }
+    ]
+  }
+];
+
+let state = { round: 0, score: 100, firstTry: 0, solved: false, tried: new Set() };
+const $ = function(id){ return document.getElementById(id); };
+const announce = function(msg){ const el = $('live'); el.textContent = ''; setTimeout(function(){ el.textContent = msg; }, 25); };
+
+function showScreen(name) {
+  ['start', 'game', 'end'].forEach(function(s){ $('screen-' + s).hidden = (s !== name); });
+  $('btn-restart-top').hidden = (name !== 'game');
+}
+
+function startGame() {
+  state = { round: 0, score: 100, firstTry: 0, solved: false, tried: new Set() };
+  showScreen('game');
+  renderRound();
+}
+
+function renderRound() {
+  const r = ROUNDS[state.round];
+  state.solved = false;
+  state.tried = new Set();
+  $('r-kicker').textContent = 'Bucket ' + (state.round + 1) + ' of ' + ROUNDS.length;
+  $('r-score').textContent = 'Score: ' + state.score;
+  $('r-bar').style.width = ((state.round / ROUNDS.length) * 100) + '%';
+  $('r-title').textContent = r.title;
+  $('r-brief').textContent = r.brief;
+  $('b-name').textContent = r.bucket;
+  $('b-own').innerHTML = '<strong>Object Ownership:</strong> <code>' + r.ownership + '</code>';
+  $('b-acl').innerHTML = '<strong>ACL Status:</strong> ' + r.acl;
+  $('b-policy').textContent = r.policy;
+  $('q-prompt').textContent = r.prompt;
+  $('hint-box').hidden = true;
+  $('hint-box').textContent = r.hint;
+  $('btn-hint').textContent = 'Show hint (H)';
+  $('feedback').hidden = true;
+  $('btn-next').hidden = true;
+
+  const bpa = $('bpa-list');
+  bpa.innerHTML = '';
+  Object.keys(r.bpa).forEach(function(k){
+    const on = r.bpa[k];
+    const row = document.createElement('div');
+    row.className = 'bpa-row';
+    row.innerHTML = '<span>' + k + '</span><span class="' + (on ? 'flag-on' : 'flag-off') + '">' + (on ? 'ON' : 'OFF') + '</span>';
+    bpa.appendChild(row);
+  });
+
+  const box = $('choices');
+  box.innerHTML = '';
+  r.choices.forEach(function(c, idx){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'choice';
+    b.dataset.choice = c.id;
+    b.innerHTML = '<span class="keycap" aria-hidden="true">' + (idx + 1) + '</span><span>' + c.label + '</span>';
+    b.addEventListener('click', function(){ choose(c.id); });
+    box.appendChild(b);
+  });
+  announce(r.title + '. ' + r.brief);
+}
+
+function choose(choiceId) {
+  if (state.solved) return;
+  const r = ROUNDS[state.round];
+  const c = r.choices.find(function(x){ return x.id === choiceId; });
+  if (!c) return;
+  const btn = $('choices').querySelector('[data-choice="' + choiceId + '"]');
+  const fb = $('feedback');
+  fb.hidden = false;
+
+  if (c.ok) {
+    state.solved = true;
+    if (state.tried.size === 0) state.firstTry++;
+    if (btn) btn.classList.add('correct');
+    fb.className = 'feedback ok';
+    $('fb-text').innerHTML = '<strong>Audit finding verified:</strong> ' + c.fb;
+    $('btn-next').hidden = false;
+    $('btn-next').textContent = state.round === ROUNDS.length - 1 ? 'View Audit Summary (Enter)' : 'Next Bucket (Enter)';
+    $('r-bar').style.width = (((state.round + 1) / ROUNDS.length) * 100) + '%';
+    $('choices').querySelectorAll('button').forEach(function(b){ b.disabled = true; });
+    announce('Correct. ' + c.fb);
+    $('btn-next').focus();
+  } else {
+    if (!state.tried.has(choiceId)) {
+      state.tried.add(choiceId);
+      state.score = Math.max(40, state.score - 8);
+      $('r-score').textContent = 'Score: ' + state.score;
+    }
+    if (btn) { btn.classList.add('wrong'); btn.disabled = true; }
+    fb.className = 'feedback bad';
+    $('fb-text').innerHTML = '<strong>Re-check the configuration:</strong> ' + c.fb;
+    announce('Not quite. ' + c.fb);
+  }
+}
+
+function nextRound() {
+  if (!state.solved) return;
+  if (state.round + 1 < ROUNDS.length) {
+    state.round++;
+    renderRound();
+  } else {
+    showScreen('end');
+    $('end-score').textContent = state.score + ' / 100';
+    $('end-summary').textContent = 'You audited all ' + ROUNDS.length + ' S3 buckets (' + state.firstTry + ' of ' + ROUNDS.length + ' on the first try).';
+    announce('Audit complete. Score ' + state.score + ' out of 100.');
+  }
+}
+
+$('btn-start').addEventListener('click', startGame);
+$('btn-restart-top').addEventListener('click', startGame);
+$('btn-replay').addEventListener('click', startGame);
+$('btn-next').addEventListener('click', nextRound);
+$('btn-hint').addEventListener('click', function(){
+  const h = $('hint-box');
+  h.hidden = !h.hidden;
+  $('btn-hint').textContent = h.hidden ? 'Show hint (H)' : 'Hide hint (H)';
+});
+
+document.addEventListener('keydown', function(e){
+  if ($('screen-game').hidden) return;
+  const r = ROUNDS[state.round];
+  if (e.key >= '1' && e.key <= '4') {
+    const idx = Number(e.key) - 1;
+    if (r.choices[idx]) choose(r.choices[idx].id);
+  } else if (e.key.toLowerCase() === 'h') {
+    $('btn-hint').click();
+  } else if (e.key === 'Enter' && state.solved) {
+    e.preventDefault();
+    nextRound();
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Optional ungraded CYB 331 practice game: sort security controls across Cloud Provider, Shared, and Customer for IaaS, PaaS, and SaaS.">
+<title>Who Owns the Control? Shared Responsibility Sorter | CYB 331 Module 1</title>
+<style>
+  :root{
+    --bg:#061317; --panel:#0c2026; --panel2:#112b33; --ink:#e9fbf7; --muted:#97bdb6;
+    --accent:#48d597; --accent2:#34d6ff; --yellow:#ffd166; --red:#ff6b7a; --purple:#b99cff;
+    --border:rgba(255,255,255,.14); --shadow:0 16px 40px rgba(0,0,0,.32);
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font-family:var(--sans);line-height:1.55;min-height:100vh;
+    background:radial-gradient(circle at 18% 0%,rgba(72,213,151,.15),transparent 35%),radial-gradient(circle at 86% 12%,rgba(52,214,255,.11),transparent 28%),var(--bg)}
+  .skip{position:absolute;left:-9999px;top:0;background:var(--yellow);color:#04101d;padding:10px 14px;font-weight:800;z-index:99}
+  .skip:focus{left:12px;top:12px;border-radius:10px}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  a{color:var(--accent)}
+  code,.mono{font-family:var(--mono)}
+  button{font:inherit;color:inherit;cursor:pointer}
+  button:focus-visible,a:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+  .topbar{border-bottom:1px solid var(--border);background:rgba(6,19,23,.9);position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
+  .nav{max-width:1160px;margin:auto;padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800}
+  .hex{width:32px;height:32px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));clip-path:polygon(25% 6%,75% 6%,100% 50%,75% 94%,25% 94%,0 50%);color:#031510;font-weight:900;font-size:.9rem}
+  .nav-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pill{font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid rgba(72,213,151,.35);color:var(--accent);background:rgba(72,213,151,.09)}
+  .btn-ghost{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-height:44px;font-weight:650;font-size:.9rem;text-decoration:none;display:inline-flex;align-items:center}
+  .btn-ghost:hover{background:rgba(255,255,255,.1)}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#031510;border:0;border-radius:12px;padding:11px 18px;min-height:44px;font-weight:800;font-size:.98rem}
+  .btn-primary:hover{filter:brightness(1.07)}
+  .shell{max-width:1160px;margin:auto;padding:22px 18px 56px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02));border:1px solid var(--border);border-radius:18px;padding:22px;box-shadow:var(--shadow)}
+  h1{font-size:clamp(1.9rem,4.5vw,3rem);line-height:1.08;letter-spacing:-.03em;margin:12px 0}
+  h2{margin:0 0 8px;font-size:1.35rem}
+  h3{margin:0 0 8px;font-size:1.02rem}
+  .muted{color:var(--muted)}
+  .small{font-size:.86rem}
+  .lead{font-size:1.05rem;color:var(--muted);max-width:760px}
+  .rule-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+  .rule{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px}
+  .rule b{color:var(--accent);display:block;margin-bottom:4px}
+  .hud{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .progress{flex:1;min-width:180px;height:10px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+  .progress > div{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .25s ease}
+  .model-badge{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:10px;background:rgba(52,214,255,.10);border:1px solid rgba(52,214,255,.3);color:var(--accent2);font-weight:800;font-size:.9rem;margin-bottom:10px}
+  .items{display:grid;gap:12px;margin-top:14px}
+  .item-row{background:var(--panel);border:2px solid var(--border);border-radius:14px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+  .item-row.ok{border-color:var(--accent);background:rgba(72,213,151,.09)}
+  .item-row.bad{border-color:var(--red);background:rgba(255,107,122,.09)}
+  .item-title{font-weight:750;margin-bottom:2px}
+  .item-why{font-size:.86rem;color:var(--muted);margin-top:6px}
+  .seg{display:flex;gap:6px;flex-wrap:wrap}
+  .seg-btn{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-height:44px;font-weight:700;font-size:.86rem}
+  .seg-btn:hover:not(:disabled){background:rgba(255,255,255,.11)}
+  .seg-btn[aria-pressed="true"]{background:rgba(72,213,151,.22);border-color:var(--accent);color:#fff}
+  .seg-btn.b-prov[aria-pressed="true"]{background:rgba(52,214,255,.22);border-color:var(--accent2)}
+  .seg-btn.b-sh[aria-pressed="true"]{background:rgba(255,209,102,.22);border-color:var(--yellow);color:var(--yellow)}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;align-items:center}
+  .hint-box{margin-top:10px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,209,102,.35);background:rgba(255,209,102,.08);color:#ffe7a8;font-size:.9rem}
+  .feedback{margin-top:14px;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:var(--panel)}
+  .feedback.ok{border-color:rgba(72,213,151,.5);background:rgba(72,213,151,.09)}
+  .feedback.bad{border-color:rgba(255,107,122,.5);background:rgba(255,107,122,.09)}
+  .end-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+  .score-big{font-size:2.4rem;font-weight:900;color:var(--accent);line-height:1}
+  .cmd-list{margin:8px 0 0;padding-left:1.1rem}
+  .cmd-list li{margin:6px 0}
+  kbd{font-family:var(--mono);border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:0 6px;background:rgba(255,255,255,.06);font-size:.85em}
+  footer{max-width:1160px;margin:24px auto 0;padding:14px 18px 34px;border-top:1px solid var(--border);color:var(--muted);font-size:.84rem}
+  @media (max-width:860px){.item-row,.rule-grid,.end-grid{grid-template-columns:1fr}}
+  @media (max-width:520px){.shell{padding:14px 12px 44px}.card{padding:14px}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to game</a>
+<div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+<header class="topbar">
+  <div class="nav">
+    <div class="brand"><div class="hex" aria-hidden="true">M</div><div>Who Owns the Control? Shared Responsibility</div></div>
+    <div class="nav-right">
+      <span class="pill">CYB 331 · Module 1 · optional practice</span>
+      <a class="btn-ghost" href="../">← All games</a>
+      <button type="button" id="btn-restart-top" class="btn-ghost" hidden>Restart</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="shell">
+  <section id="screen-start" class="card">
+    <span class="pill">Optional · Ungraded · Runs offline · No data collected</span>
+    <h1>Sort who secures what as you move from IaaS to SaaS.</h1>
+    <p class="lead">In cloud security, the provider handles security <strong>of</strong> the cloud, while the customer handles security <strong>in</strong> the cloud — and that boundary shifts dramatically between <strong>IaaS</strong>, <strong>PaaS</strong>, and <strong>SaaS</strong>. Sort 20 controls across 4 rounds into <em>Cloud Provider</em>, <em>Shared</em>, or <em>Customer</em>.</p>
+    <div class="rule-grid">
+      <div class="rule"><b>Cloud Provider</b>Physical facilities, hardware, virtualization hypervisor, and managed platform internals.</div>
+      <div class="rule"><b>Shared Control</b>Both parties hold distinct duties (e.g., provider supplies IAM/KMS/logging platform; customer configures policies and investigates tenant alerts).</div>
+      <div class="rule"><b>Customer (Always!)</b>Data classification, user identities &amp; MFA, client endpoints, and tenant-level configurations across all three models.</div>
+    </div>
+    <p class="small muted">4 rounds (20 controls) · About 10 minutes · Keyboard: Tab/Space to assign, <kbd>H</kbd> hint, <kbd>Enter</kbd> next round after check.</p>
+    <div class="toolbar"><button type="button" id="btn-start" class="btn-primary">Start Sorting Board</button></div>
+  </section>
+
+  <section id="screen-game" hidden>
+    <div class="hud">
+      <div><strong id="r-kicker">Round 1 of 4</strong> · <span id="r-score" class="muted">Score: 100</span></div>
+      <div class="progress" aria-hidden="true"><div id="r-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <div class="model-badge" id="r-model"></div>
+      <h2 id="r-title"></h2>
+      <p id="r-brief" class="muted"></p>
+      <div id="items" class="items"></div>
+      <div class="toolbar">
+        <button type="button" id="btn-check" class="btn-primary">Check Assignments</button>
+        <button type="button" id="btn-hint" class="btn-ghost">Show hint (H)</button>
+      </div>
+      <div id="hint-box" class="hint-box" hidden></div>
+      <div id="feedback" class="feedback" hidden>
+        <div id="fb-text"></div>
+        <div class="toolbar"><button type="button" id="btn-next" class="btn-primary" hidden>Next Round (Enter)</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-end" class="card" hidden>
+    <span class="pill">Sorting Complete</span>
+    <h2>Shared Responsibility Summary</h2>
+    <div class="end-grid">
+      <div class="rule">
+        <div class="score-big" id="end-score">100</div>
+        <p id="end-summary" class="muted"></p>
+        <h3>The Invariant Rule</h3>
+        <ul class="cmd-list small">
+          <li><strong>Customer always owns:</strong> Data classification, IAM/MFA &amp; access governance, client endpoints, and tenant misconfigurations.</li>
+          <li><strong>Provider always owns:</strong> Physical data center security, underlying hardware, and physical disk destruction.</li>
+          <li><strong>What shifts:</strong> Guest OS &amp; runtime patching moves from Customer (IaaS) to Provider (PaaS &amp; SaaS).</li>
+        </ul>
+      </div>
+      <div class="rule">
+        <h3>Apply This in CYB 331</h3>
+        <p class="small muted">Playing a game is optional practice, not evidence of skill. In your CYB 331 labs and CompTIA Cloud+ work, apply this matrix when:</p>
+        <ul class="cmd-list small">
+          <li>Reviewing a cloud architecture diagram to identify which layers need customer patching vs. provider SLA coverage.</li>
+          <li>Drafting a security checklist before deploying an IaaS VM vs. a managed PaaS database.</li>
+          <li>Scoping incident response duties: knowing when to open a provider support ticket vs. revoke tenant credentials.</li>
+        </ul>
+        <div class="toolbar">
+          <button type="button" id="btn-replay" class="btn-primary">Play Again</button>
+          <a class="btn-ghost" href="../">Back to All Games</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>CYB 331 Cloud Security · Optional, ungraded practice · Aligned with AWS &amp; CompTIA Cloud+ Shared Responsibility concepts · No login, cookies, or tracking.</footer>
+
+<script>
+'use strict';
+const ROUNDS = [
+  {
+    model: 'Model: IaaS (Virtual Machines — e.g., EC2 / Azure VM)',
+    title: 'Round 1: Infrastructure as a Service (IaaS)',
+    brief: 'Your team deploys Linux VMs in a cloud VPC. Assign each control to Cloud Provider, Shared, or Customer.',
+    hint: 'In IaaS, the provider stops at the hypervisor and physical hardware. The customer manages the guest OS, host firewall, and everything above it.',
+    items: [
+      { id:'i1', text:'Physical data center perimeter, badges, and HVAC', ans:'provider', why:'Physical infrastructure is always the Cloud Provider\x27s responsibility.' },
+      { id:'i2', text:'Virtualization hypervisor patching and isolation', ans:'provider', why:'Customers cannot access the underlying hypervisor; the Cloud Provider patches and secures it.' },
+      { id:'i3', text:'Guest Linux OS kernel patching and SSH hardening on the VM', ans:'customer', why:'In IaaS, you own the guest OS inside your VM, including security patches and SSH config.' },
+      { id:'i4', text:'Security Group / VPC firewall rules for VM ports', ans:'customer', why:'The customer defines which ports and source CIDRs can reach their IaaS instances.' },
+      { id:'i5', text:'Overall IAM & access control model (provider IAM platform vs. customer policies)', ans:'shared', why:'Shared: the provider secures and operates the IAM service itself, while the customer writes least-privilege policies and manages keys.' }
+    ]
+  },
+  {
+    model: 'Model: PaaS (Managed Database — e.g., Amazon RDS / Azure SQL)',
+    title: 'Round 2: Platform as a Service (PaaS)',
+    brief: 'You migrate from a self-managed DB on a VM to a managed PaaS database. Notice which duties shift to the provider.',
+    hint: 'In PaaS, the provider takes over the underlying OS and database engine patching, while the customer still owns schema, queries, access rules, and backup/encryption settings.',
+    items: [
+      { id:'p1', text:'Patching the underlying Linux OS beneath the managed database', ans:'provider', why:'In PaaS, the provider manages the underlying OS and runtime patching.' },
+      { id:'p2', text:'Physical media sanitization when a storage drive fails', ans:'provider', why:'Hardware lifecycle and disk destruction are always Cloud Provider duties.' },
+      { id:'p3', text:'Database schema, table permissions, and preventing SQL injection in your app', ans:'customer', why:'Application code, queries, and database user roles remain Customer responsibilities.' },
+      { id:'p4', text:'Enabling automated backup retention and storage encryption toggles', ans:'customer', why:'The provider offers the checkboxes, but the Customer is responsible for configuring retention and encryption settings.' },
+      { id:'p5', text:'Network & TLS encryption controls (provider TLS/KMS engine vs. customer enforcement)', ans:'shared', why:'Shared: the provider supplies TLS/KMS capabilities, while the customer enforces require_secure_transport and key policies.' }
+    ]
+  },
+  {
+    model: 'Model: SaaS (Cloud Email & Collaboration — e.g., Microsoft 365 / Google Workspace)',
+    title: 'Round 3: Software as a Service (SaaS)',
+    brief: 'Your university uses a SaaS collaboration suite. Even in SaaS, the customer never hands over all security responsibility!',
+    hint: 'In SaaS, the provider runs the entire application stack, but the customer ALWAYS owns user accounts/MFA, data sharing rules, and endpoint devices.',
+    items: [
+      { id:'s1', text:'Patching vulnerabilities in the SaaS web application code', ans:'provider', why:'In SaaS, the Cloud Provider develops, patches, and operates the application itself.' },
+      { id:'s2', text:'Enforcing MFA, conditional access, and offboarding departing staff', ans:'customer', why:'Identity lifecycle and MFA policies for tenant users are always Customer responsibilities.' },
+      { id:'s3', text:'Data classification, DLP rules, and stopping external "anyone with link" shares', ans:'customer', why:'Customers own their data and how it is classified and shared.' },
+      { id:'s4', text:'Global platform availability, physical racks, and backend database uptime', ans:'provider', why:'The Cloud Provider operates all underlying SaaS infrastructure.' },
+      { id:'s5', text:'Incident response & audit telemetry (provider platform alerts vs. customer tenant investigation)', ans:'shared', why:'Shared: the provider detects platform-level incidents and emits audit logs, while the customer investigates compromised tenant accounts.' }
+    ]
+  },
+  {
+    model: 'Model: Cross-Model Audit (IaaS, PaaS & SaaS Misconceptions)',
+    title: 'Round 4: Rapid Misconception Check',
+    brief: 'Test the most common cloud security misconceptions across all three service models.',
+    hint: 'Remember: moving to the cloud never transfers ownership of your data, your bucket configurations, or your employee laptops.',
+    items: [
+      { id:'m1', text:'Preventing accidental public S3 bucket policies on customer storage', ans:'customer', why:'Object storage access policies and Block Public Access settings are Customer responsibilities.' },
+      { id:'m2', text:'Protecting student and faculty laptops used to log into SaaS apps', ans:'customer', why:'Client endpoints are always on the Customer side of the boundary.' },
+      { id:'m3', text:'Securing the fiber optic backbone inside the provider\x27s availability zones', ans:'provider', why:'Physical network hardware and data center cabling belong to the Cloud Provider.' },
+      { id:'m4', text:'Classifying whether an uploaded file contains regulated FERPA or PCI data', ans:'customer', why:'Only the Customer knows what their data is and what legal/compliance rules apply.' },
+      { id:'m5', text:'Awareness & training (provider trains its staff; customer trains its developers & users)', ans:'shared', why:'Shared: each organization is responsible for security training of its own workforce.' }
+    ]
+  }
+];
+
+let state = { round: 0, score: 100, firstTry: 0, solved: false, picks: {}, checkedWrong: false };
+const $ = function(id){ return document.getElementById(id); };
+const announce = function(msg){ const el = $('live'); el.textContent = ''; setTimeout(function(){ el.textContent = msg; }, 25); };
+
+function showScreen(name) {
+  ['start', 'game', 'end'].forEach(function(s){ $('screen-' + s).hidden = (s !== name); });
+  $('btn-restart-top').hidden = (name !== 'game');
+}
+
+function startGame() {
+  state = { round: 0, score: 100, firstTry: 0, solved: false, picks: {}, checkedWrong: false };
+  showScreen('game');
+  renderRound();
+}
+
+function renderRound() {
+  const r = ROUNDS[state.round];
+  state.solved = false;
+  state.picks = {};
+  state.checkedWrong = false;
+  $('r-kicker').textContent = 'Round ' + (state.round + 1) + ' of ' + ROUNDS.length;
+  $('r-score').textContent = 'Score: ' + state.score;
+  $('r-bar').style.width = ((state.round / ROUNDS.length) * 100) + '%';
+  $('r-model').textContent = r.model;
+  $('r-title').textContent = r.title;
+  $('r-brief').textContent = r.brief;
+  $('hint-box').hidden = true;
+  $('hint-box').textContent = r.hint;
+  $('btn-hint').textContent = 'Show hint (H)';
+  $('feedback').hidden = true;
+  $('btn-next').hidden = true;
+  $('btn-check').disabled = false;
+
+  const box = $('items');
+  box.innerHTML = '';
+  r.items.forEach(function(it){
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    row.id = 'row-' + it.id;
+    const left = document.createElement('div');
+    left.innerHTML = '<div class="item-title">' + it.text + '</div><div class="item-why" id="why-' + it.id + '" hidden></div>';
+    const seg = document.createElement('div');
+    seg.className = 'seg';
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', 'Owner for: ' + it.text);
+    [['provider','Provider','b-prov'], ['shared','Shared','b-sh'], ['customer','Customer','b-cust']].forEach(function(opt){
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'seg-btn ' + opt[2];
+      b.dataset.item = it.id;
+      b.dataset.val = opt[0];
+      b.setAttribute('aria-pressed', 'false');
+      b.textContent = opt[1];
+      b.addEventListener('click', function(){
+        if (state.solved) return;
+        state.picks[it.id] = opt[0];
+        seg.querySelectorAll('button').forEach(function(btn){
+          btn.setAttribute('aria-pressed', String(btn.dataset.val === opt[0]));
+        });
+        row.classList.remove('bad', 'ok');
+      });
+      seg.appendChild(b);
+    });
+    row.appendChild(left);
+    row.appendChild(seg);
+    box.appendChild(row);
+  });
+  announce(r.title + '. Assign all 5 controls.');
+}
+
+function checkRound() {
+  if (state.solved) return;
+  const r = ROUNDS[state.round];
+  const unanswered = r.items.filter(function(it){ return !state.picks[it.id]; });
+  const fb = $('feedback');
+  fb.hidden = false;
+  if (unanswered.length) {
+    fb.className = 'feedback bad';
+    $('fb-text').innerHTML = '<strong>Assign every card first:</strong> ' + unanswered.length + ' control(s) still need an owner.';
+    announce('Please assign all 5 controls before checking.');
+    return;
+  }
+
+  let wrongCount = 0;
+  r.items.forEach(function(it){
+    const row = $('row-' + it.id);
+    const why = $('why-' + it.id);
+    const ok = state.picks[it.id] === it.ans;
+    row.classList.remove('ok', 'bad');
+    row.classList.add(ok ? 'ok' : 'bad');
+    why.hidden = false;
+    why.textContent = (ok ? 'Correct — ' : 'Review: ') + it.why;
+    if (!ok) wrongCount++;
+  });
+
+  if (wrongCount === 0) {
+    state.solved = true;
+    if (!state.checkedWrong) state.firstTry++;
+    fb.className = 'feedback ok';
+    $('fb-text').innerHTML = '<strong>All 5 controls sorted accurately!</strong> Review the explanations above and continue.';
+    $('btn-next').hidden = false;
+    $('btn-next').textContent = state.round === ROUNDS.length - 1 ? 'View Summary (Enter)' : 'Next Round (Enter)';
+    $('btn-check').disabled = true;
+    $('r-bar').style.width = (((state.round + 1) / ROUNDS.length) * 100) + '%';
+    $('items').querySelectorAll('button').forEach(function(b){ b.disabled = true; });
+    announce('All 5 controls sorted accurately.');
+    $('btn-next').focus();
+  } else {
+    state.checkedWrong = true;
+    state.score = Math.max(40, state.score - (wrongCount * 3));
+    $('r-score').textContent = 'Score: ' + state.score;
+    fb.className = 'feedback bad';
+    $('fb-text').innerHTML = '<strong>' + wrongCount + ' card(s) need adjustment:</strong> Read the inline hints on the red cards and re-check.';
+    announce(wrongCount + ' cards need adjustment.');
+  }
+}
+
+function nextRound() {
+  if (!state.solved) return;
+  if (state.round + 1 < ROUNDS.length) {
+    state.round++;
+    renderRound();
+  } else {
+    showScreen('end');
+    $('end-score').textContent = state.score + ' / 100';
+    $('end-summary').textContent = 'You sorted all 20 controls across IaaS, PaaS, SaaS, and cross-model scenarios (' + state.firstTry + ' of ' + ROUNDS.length + ' rounds solved on the first check).';
+    announce('Sorting complete. Score ' + state.score + ' out of 100.');
+  }
+}
+
+$('btn-start').addEventListener('click', startGame);
+$('btn-restart-top').addEventListener('click', startGame);
+$('btn-replay').addEventListener('click', startGame);
+$('btn-check').addEventListener('click', checkRound);
+$('btn-next').addEventListener('click', nextRound);
+$('btn-hint').addEventListener('click', function(){
+  const h = $('hint-box');
+  h.hidden = !h.hidden;
+  $('btn-hint').textContent = h.hidden ? 'Show hint (H)' : 'Hide hint (H)';
+});
+
+document.addEventListener('keydown', function(e){
+  if ($('screen-game').hidden) return;
+  if (e.key.toLowerCase() === 'h') $('btn-hint').click();
+  else if (e.key === 'Enter' && state.solved) { e.preventDefault(); nextRound(); }
+});
+</script>
+</body>
+</html>

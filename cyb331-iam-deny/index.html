@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Optional ungraded CYB 331 practice game: evaluate AWS IAM requests across identity policies, explicit denies, conditions, SCPs, and permissions boundaries.">
+<title>Policy Evaluator: IAM Allow or Deny? | CYB 331 Module 9</title>
+<style>
+  :root{
+    --bg:#08101f; --panel:#101c33; --panel2:#162645; --ink:#edf4ff; --muted:#9fb4d3;
+    --accent:#58a6ff; --accent2:#ffd166; --green:#48d597; --red:#ff6b7a; --purple:#b99cff;
+    --border:rgba(255,255,255,.14); --shadow:0 16px 40px rgba(0,0,0,.35);
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font-family:var(--sans);line-height:1.55;min-height:100vh;
+    background:radial-gradient(circle at 15% 0%,rgba(88,166,255,.15),transparent 35%),radial-gradient(circle at 86% 10%,rgba(255,209,102,.10),transparent 28%),var(--bg)}
+  .skip{position:absolute;left:-9999px;top:0;background:var(--accent2);color:#04101d;padding:10px 14px;font-weight:800;z-index:99}
+  .skip:focus{left:12px;top:12px;border-radius:10px}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  a{color:var(--accent)}
+  code,.mono{font-family:var(--mono)}
+  button{font:inherit;color:inherit;cursor:pointer}
+  button:focus-visible,a:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+  .topbar{border-bottom:1px solid var(--border);background:rgba(8,16,31,.9);position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
+  .nav{max-width:1160px;margin:auto;padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800}
+  .hex{width:32px;height:32px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));clip-path:polygon(25% 6%,75% 6%,100% 50%,75% 94%,25% 94%,0 50%);color:#061124;font-weight:900;font-size:.9rem}
+  .nav-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pill{font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid rgba(88,166,255,.35);color:var(--accent);background:rgba(88,166,255,.09)}
+  .btn-ghost{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-height:44px;font-weight:650;font-size:.9rem;text-decoration:none;display:inline-flex;align-items:center}
+  .btn-ghost:hover{background:rgba(255,255,255,.1)}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#061124;border:0;border-radius:12px;padding:11px 18px;min-height:44px;font-weight:800;font-size:.98rem}
+  .btn-primary:hover{filter:brightness(1.07)}
+  .shell{max-width:1160px;margin:auto;padding:22px 18px 56px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02));border:1px solid var(--border);border-radius:18px;padding:22px;box-shadow:var(--shadow)}
+  h1{font-size:clamp(1.9rem,4.5vw,3rem);line-height:1.08;letter-spacing:-.03em;margin:12px 0}
+  h2{margin:0 0 8px;font-size:1.35rem}
+  h3{margin:0 0 8px;font-size:1.02rem}
+  .muted{color:var(--muted)}
+  .small{font-size:.86rem}
+  .lead{font-size:1.05rem;color:var(--muted);max-width:760px}
+  .rule-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+  .rule{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px}
+  .rule b{color:var(--accent);display:block;margin-bottom:4px}
+  .hud{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .progress{flex:1;min-width:180px;height:10px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+  .progress > div{height:100%;background:linear-gradient(90deg,var(--accent),var(--green));transition:width .25s ease}
+  .req-box{background:rgba(88,166,255,.08);border:1px solid rgba(88,166,255,.32);border-radius:14px;padding:12px 14px;font-family:var(--mono);font-size:.83rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-bottom:14px}
+  .req-box span{color:var(--muted);display:block;font-size:.74rem;text-transform:uppercase}
+  .pol-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-bottom:14px}
+  .pol-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:12px}
+  .pol-pre{background:#060c18;border:1px solid var(--border);border-radius:10px;padding:10px;font-family:var(--mono);font-size:.78rem;line-height:1.45;overflow-x:auto;white-space:pre;color:#dce9ff;margin:6px 0 0}
+  .verdicts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+  .vbtn{background:var(--panel);border:2px solid var(--border);border-radius:14px;padding:14px;min-height:54px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px}
+  .vbtn:hover:not(:disabled){border-color:var(--accent);background:var(--panel2)}
+  .vbtn.v-allow{color:var(--green)}
+  .vbtn.v-exp{color:var(--red)}
+  .vbtn.v-imp{color:var(--accent2)}
+  .vbtn.correct{border-color:var(--green);background:rgba(72,213,151,.14)}
+  .vbtn.wrong{border-color:var(--red);background:rgba(255,107,122,.12);opacity:.75}
+  .keycap{font-family:var(--mono);font-size:.76rem;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.08);border:1px solid var(--border);color:var(--ink)}
+  .pipeline{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .step-chip{font-family:var(--mono);font-size:.76rem;padding:5px 9px;border-radius:8px;border:1px solid var(--border);background:rgba(255,255,255,.04);color:var(--muted)}
+  .step-chip.hit-deny{border-color:var(--red);background:rgba(255,107,122,.16);color:#ffd2d8;font-weight:800}
+  .step-chip.hit-allow{border-color:var(--green);background:rgba(72,213,151,.16);color:#d0f9e7;font-weight:800}
+  .step-chip.hit-imp{border-color:var(--accent2);background:rgba(255,209,102,.16);color:#fff0c2;font-weight:800}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  .hint-box{margin-top:10px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,209,102,.35);background:rgba(255,209,102,.08);color:#ffe7a8;font-size:.9rem}
+  .feedback{margin-top:14px;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:var(--panel)}
+  .feedback.ok{border-color:rgba(72,213,151,.5);background:rgba(72,213,151,.09)}
+  .feedback.bad{border-color:rgba(255,107,122,.5);background:rgba(255,107,122,.09)}
+  .end-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+  .score-big{font-size:2.4rem;font-weight:900;color:var(--green);line-height:1}
+  .cmd-list{margin:8px 0 0;padding-left:1.1rem}
+  .cmd-list li{margin:6px 0}
+  kbd{font-family:var(--mono);border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:0 6px;background:rgba(255,255,255,.06);font-size:.85em}
+  footer{max-width:1160px;margin:24px auto 0;padding:14px 18px 34px;border-top:1px solid var(--border);color:var(--muted);font-size:.84rem}
+  @media (max-width:860px){.verdicts,.rule-grid,.end-grid{grid-template-columns:1fr}}
+  @media (max-width:520px){.shell{padding:14px 12px 44px}.card{padding:14px}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to game</a>
+<div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+<header class="topbar">
+  <div class="nav">
+    <div class="brand"><div class="hex" aria-hidden="true">I</div><div>Policy Evaluator: IAM Allow or Deny?</div></div>
+    <div class="nav-right">
+      <span class="pill">CYB 331 · Module 9 · optional practice</span>
+      <a class="btn-ghost" href="../">← All games</a>
+      <button type="button" id="btn-restart-top" class="btn-ghost" hidden>Restart</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="shell">
+  <section id="screen-start" class="card">
+    <span class="pill">Optional · Ungraded · Runs offline · No data collected</span>
+    <h1>Trace AWS IAM policy evaluation like the engine.</h1>
+    <p class="lead">Every AWS API call starts denied by default. AWS then evaluates all applicable policies — Identity policies, Service Control Policies (SCPs), and Permissions Boundaries — to decide <strong>ALLOW</strong>, <strong>EXPLICIT DENY</strong>, or <strong>IMPLICIT DENY</strong>. Evaluate 6 synthetic requests.</p>
+    <div class="rule-grid">
+      <div class="rule"><b>1. Default = Implicit Deny</b>If no applicable statement explicitly allows the action, the request fails with an Implicit Deny.</div>
+      <div class="rule"><b>2. Explicit Deny Always Wins</b>Any matching <code>Effect: "Deny"</code> in ANY applicable policy overrides every <code>Allow</code>, even <code>AdministratorAccess</code>.</div>
+      <div class="rule"><b>3. Boundaries &amp; SCPs Intersect</b>When a Permissions Boundary or SCP is attached, the action must be allowed by BOTH the guardrail and the identity policy.</div>
+    </div>
+    <p class="small muted">6 requests · About 10 minutes · Keyboard: <kbd>1</kbd> Allow, <kbd>2</kbd> Explicit Deny, <kbd>3</kbd> Implicit Deny, <kbd>H</kbd> hint, <kbd>Enter</kbd> next.</p>
+    <div class="toolbar"><button type="button" id="btn-start" class="btn-primary">Start Policy Engine</button></div>
+  </section>
+
+  <section id="screen-game" hidden>
+    <div class="hud">
+      <div><strong id="r-kicker">Request 1 of 6</strong> · <span id="r-score" class="muted">Score: 100</span></div>
+      <div class="progress" aria-hidden="true"><div id="r-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <h2 id="r-title"></h2>
+      <p id="r-brief" class="muted"></p>
+      <div id="req-box" class="req-box"></div>
+      <div id="pol-grid" class="pol-grid"></div>
+      <h3>What is AWS IAM's final decision?</h3>
+      <div class="verdicts">
+        <button type="button" class="vbtn v-allow" data-v="ALLOW"><span class="keycap" aria-hidden="true">1</span>ALLOW</button>
+        <button type="button" class="vbtn v-exp" data-v="EXPLICIT_DENY"><span class="keycap" aria-hidden="true">2</span>EXPLICIT DENY</button>
+        <button type="button" class="vbtn v-imp" data-v="IMPLICIT_DENY"><span class="keycap" aria-hidden="true">3</span>IMPLICIT DENY</button>
+      </div>
+      <div class="toolbar">
+        <button type="button" id="btn-hint" class="btn-ghost">Show hint (H)</button>
+      </div>
+      <div id="hint-box" class="hint-box" hidden></div>
+      <div id="feedback" class="feedback" hidden>
+        <div id="fb-text"></div>
+        <div id="pipeline" class="pipeline" hidden></div>
+        <div class="toolbar"><button type="button" id="btn-next" class="btn-primary" hidden>Next Request (Enter)</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-end" class="card" hidden>
+    <span class="pill">Evaluation Complete</span>
+    <h2>IAM Policy Evaluation Summary</h2>
+    <div class="end-grid">
+      <div class="rule">
+        <div class="score-big" id="end-score">100</div>
+        <p id="end-summary" class="muted"></p>
+        <h3>Evaluation Order to Remember</h3>
+        <ul class="cmd-list small">
+          <li><strong>Step 1:</strong> Check for any matching <strong>Explicit Deny</strong> across all applicable policies → if found, DENY immediately.</li>
+          <li><strong>Step 2:</strong> Check guardrails (<strong>SCPs</strong> and <strong>Permissions Boundaries</strong>) — each attached guardrail must also allow the action (otherwise Implicit Deny).</li>
+          <li><strong>Step 3:</strong> Check for an <strong>Explicit Allow</strong> in identity/resource policies — if none matches, default <strong>Implicit Deny</strong>.</li>
+        </ul>
+      </div>
+      <div class="rule">
+        <h3>Test Real IAM Policies</h3>
+        <p class="small muted">Playing a game is optional practice, not evidence of skill. Verify real policy decisions in your CYB 331 cloud lab:</p>
+        <ul class="cmd-list small">
+          <li><code>aws iam simulate-principal-policy --policy-source-arn &lt;role-arn&gt; --action-names s3:DeleteBucket</code></li>
+          <li>Use the <strong>AWS IAM Policy Simulator</strong> in the console to test conditions like <code>aws:MultiFactorAuthPresent</code> and <code>aws:RequestedRegion</code>.</li>
+          <li>Prefer explicit <code>Deny</code> guardrails for high-impact actions (e.g., disabling CloudTrail, deleting backups, leaving approved regions).</li>
+        </ul>
+        <div class="toolbar">
+          <button type="button" id="btn-replay" class="btn-primary">Play Again</button>
+          <a class="btn-ghost" href="../">Back to All Games</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>CYB 331 Cloud Security · Optional, ungraded practice · Synthetic AWS IAM policies · No login, cookies, or tracking.</footer>
+
+<script>
+'use strict';
+const ROUNDS = [
+  {
+    title: 'Request 1: Admin vs. Inline Deny Guardrail',
+    brief: 'A senior engineer has AdministratorAccess, plus an inline guardrail protecting production buckets from deletion.',
+    req: { Principal:'user/alex-admin', Action:'s3:DeleteBucket', Resource:'arn:aws:s3:::prod-ledger', Context:'MFA: true, Region: us-east-1' },
+    policies: [
+      { name:'Managed Policy: AdministratorAccess', json:'{\n  "Effect": "Allow",\n  "Action": "*",\n  "Resource": "*"\n}' },
+      { name:'Inline Policy: ProtectBuckets', json:'{\n  "Effect": "Deny",\n  "Action": "s3:DeleteBucket",\n  "Resource": "*"\n}' }
+    ],
+    ans: 'EXPLICIT_DENY',
+    hint: 'Does AdministratorAccess override an explicit Deny statement?',
+    ok: 'An explicit Deny ALWAYS overrides any Allow — even Action "*" in AdministratorAccess.',
+    wrong: {
+      ALLOW: 'Careful! Even though AdministratorAccess allows "*", the inline policy contains an explicit Deny for s3:DeleteBucket — and explicit Deny always wins.',
+      IMPLICIT_DENY: 'There IS an explicit Deny statement matching s3:DeleteBucket, so this is an Explicit Deny, not an Implicit Deny.'
+    },
+    pipe: ['Explicit Deny Match -> STOP (DENY)']
+  },
+  {
+    title: 'Request 2: Read-Only Role Attempts Upload',
+    brief: 'A developer role is allowed to read objects from dev-assets. It now tries to upload a new object.',
+    req: { Principal:'role/dev-reader', Action:'s3:PutObject', Resource:'arn:aws:s3:::dev-assets/app.js', Context:'MFA: true, Region: us-east-1' },
+    policies: [
+      { name:'Identity Policy: DevAssetsRead', json:'{\n  "Effect": "Allow",\n  "Action": ["s3:GetObject", "s3:ListBucket"],\n  "Resource": [\n    "arn:aws:s3:::dev-assets",\n    "arn:aws:s3:::dev-assets/*"\n  ]\n}' }
+    ],
+    ans: 'IMPLICIT_DENY',
+    hint: 'Is there a Deny statement? Is there an Allow statement matching s3:PutObject?',
+    ok: 'No Deny statement exists, and no Allow matches s3:PutObject — so AWS falls back to the default Implicit Deny.',
+    wrong: {
+      ALLOW: 'The identity policy only allows s3:GetObject and s3:ListBucket — not s3:PutObject.',
+      EXPLICIT_DENY: 'There is no "Effect": "Deny" statement here. Access fails by default, which is an Implicit Deny.'
+    },
+    pipe: ['No Explicit Deny', 'No Matching Allow -> Default IMPLICIT DENY']
+  },
+  {
+    title: 'Request 3: Missing MFA Triggers Guardrail',
+    brief: 'An ops engineer tries to terminate an EC2 instance using a long-lived CLI key without MFA.',
+    req: { Principal:'user/ops-sam', Action:'ec2:TerminateInstances', Resource:'arn:aws:ec2:us-east-1:111122223333:instance/i-0abc123', Context:'aws:MultiFactorAuthPresent = false' },
+    policies: [
+      { name:'Identity Policy: EC2PowerUser', json:'{\n  "Effect": "Allow",\n  "Action": "ec2:*",\n  "Resource": "*"\n}' },
+      { name:'Identity Policy: RequireMFAForDestructive', json:'{\n  "Effect": "Deny",\n  "Action": "ec2:TerminateInstances",\n  "Resource": "*",\n  "Condition": {\n    "BoolIfExists": { "aws:MultiFactorAuthPresent": "false" }\n  }\n}' }
+    ],
+    ans: 'EXPLICIT_DENY',
+    hint: 'Evaluate the Condition: aws:MultiFactorAuthPresent is false, so does the Deny statement match?',
+    ok: 'Because MultiFactorAuthPresent is false, the BoolIfExists condition evaluates to true, activating the Explicit Deny.',
+    wrong: {
+      ALLOW: 'Look at the request context: aws:MultiFactorAuthPresent is false, which triggers the Deny guardrail!',
+      IMPLICIT_DENY: 'The request is actively blocked by the matching Condition on the Effect: "Deny" statement (Explicit Deny).'
+    },
+    pipe: ['Condition Matched (MFA=false)', 'Explicit Deny -> STOP (DENY)']
+  },
+  {
+    title: 'Request 4: Organization SCP Region Lock',
+    brief: 'An IAM role allows launching EC2 instances anywhere, but the AWS Organization attaches a region-restriction SCP.',
+    req: { Principal:'role/app-deployer', Action:'ec2:RunInstances', Resource:'*', Context:'aws:RequestedRegion = eu-central-1' },
+    policies: [
+      { name:'Identity Policy: DeployEC2', json:'{\n  "Effect": "Allow",\n  "Action": "ec2:RunInstances",\n  "Resource": "*"\n}' },
+      { name:'Organization SCP: ApprovedRegionsOnly', json:'{\n  "Effect": "Deny",\n  "Action": "*",\n  "Resource": "*",\n  "Condition": {\n    "StringNotEquals": {\n      "aws:RequestedRegion": ["us-east-1", "us-west-2"]\n    }\n  }\n}' }
+    ],
+    ans: 'EXPLICIT_DENY',
+    hint: 'eu-central-1 is NOT in ["us-east-1", "us-west-2"], so StringNotEquals evaluates to true on the SCP Deny.',
+    ok: 'The Organization SCP explicitly denies actions outside us-east-1 and us-west-2, overriding the account\x27s identity Allow.',
+    wrong: {
+      ALLOW: 'Check the SCP! eu-central-1 is not an approved region, so the SCP Explicit Deny blocks the call.',
+      IMPLICIT_DENY: 'The SCP uses Effect: "Deny" with StringNotEquals, producing an Explicit Deny.'
+    },
+    pipe: ['SCP Region Condition Matched', 'Explicit Deny -> STOP (DENY)']
+  },
+  {
+    title: 'Request 5: Permissions Boundary Intersection',
+    brief: 'A delegated team lead has an identity policy allowing iam:CreateUser, but also has a Permissions Boundary attached.',
+    req: { Principal:'user/team-lead', Action:'iam:CreateUser', Resource:'arn:aws:iam::111122223333:user/new-intern', Context:'Region: us-east-1' },
+    policies: [
+      { name:'Identity Policy: LeadAccess', json:'{\n  "Effect": "Allow",\n  "Action": ["s3:*", "iam:CreateUser"],\n  "Resource": "*"\n}' },
+      { name:'Permissions Boundary: AppBoundary', json:'{\n  "Effect": "Allow",\n  "Action": ["s3:*", "ec2:Describe*"],\n  "Resource": "*"\n}' }
+    ],
+    ans: 'IMPLICIT_DENY',
+    hint: 'A Permissions Boundary sets the MAXIMUM permissions a principal can ever have. Does the boundary allow iam:CreateUser? Is there an explicit Deny?',
+    ok: 'Permissions Boundaries intersect with Identity Policies: iam:CreateUser is missing from the boundary (no explicit Deny), resulting in an Implicit Deny!',
+    wrong: {
+      ALLOW: 'Even though the identity policy allows iam:CreateUser, the Permissions Boundary does NOT allow it — both must allow the action.',
+      EXPLICIT_DENY: 'Notice neither policy contains an "Effect": "Deny" statement! Failing a Permissions Boundary allow check is an Implicit Deny.'
+    },
+    pipe: ['No Explicit Deny', 'Permissions Boundary missing Allow -> IMPLICIT DENY']
+  },
+  {
+    title: 'Request 6: Read NotAction Carefully!',
+    brief: 'A read-only S3 guardrail uses Deny + NotAction. Read the exact action requested before deciding!',
+    req: { Principal:'role/auditor', Action:'s3:GetObject', Resource:'arn:aws:s3:::audit-logs/2026.json', Context:'Region: us-east-1' },
+    policies: [
+      { name:'Identity Policy: S3Base', json:'{\n  "Effect": "Allow",\n  "Action": "s3:*",\n  "Resource": "*"\n}' },
+      { name:'Identity Policy: DenyNonReadS3', json:'{\n  "Effect": "Deny",\n  "NotAction": ["s3:GetObject", "s3:ListBucket"],\n  "Resource": "*"\n}' }
+    ],
+    ans: 'ALLOW',
+    hint: 'NotAction matches everything EXCEPT the listed actions. Since s3:GetObject IS in NotAction, does the Deny apply to s3:GetObject?',
+    ok: 'NotAction excludes s3:GetObject and s3:ListBucket from the Deny! Therefore no Deny matches, and Allow s3:* grants the request.',
+    wrong: {
+      EXPLICIT_DENY: 'Read NotAction carefully: it denies every action EXCEPT s3:GetObject and s3:ListBucket. So s3:GetObject is NOT denied!',
+      IMPLICIT_DENY: 's3:* explicitly allows s3:GetObject, and the NotAction Deny skips s3:GetObject.'
+    },
+    pipe: ['NotAction skips s3:GetObject (No Deny)', 'Identity Allow s3:* -> ALLOW']
+  }
+];
+
+let state = { round: 0, score: 100, firstTry: 0, solved: false, tried: new Set() };
+const $ = function(id){ return document.getElementById(id); };
+const announce = function(msg){ const el = $('live'); el.textContent = ''; setTimeout(function(){ el.textContent = msg; }, 25); };
+
+function showScreen(name) {
+  ['start', 'game', 'end'].forEach(function(s){ $('screen-' + s).hidden = (s !== name); });
+  $('btn-restart-top').hidden = (name !== 'game');
+}
+
+function startGame() {
+  state = { round: 0, score: 100, firstTry: 0, solved: false, tried: new Set() };
+  showScreen('game');
+  renderRound();
+}
+
+function renderRound() {
+  const r = ROUNDS[state.round];
+  state.solved = false;
+  state.tried = new Set();
+  $('r-kicker').textContent = 'Request ' + (state.round + 1) + ' of ' + ROUNDS.length;
+  $('r-score').textContent = 'Score: ' + state.score;
+  $('r-bar').style.width = ((state.round / ROUNDS.length) * 100) + '%';
+  $('r-title').textContent = r.title;
+  $('r-brief').textContent = r.brief;
+  $('hint-box').hidden = true;
+  $('hint-box').textContent = r.hint;
+  $('btn-hint').textContent = 'Show hint (H)';
+  $('feedback').hidden = true;
+  $('btn-next').hidden = true;
+  $('pipeline').hidden = true;
+
+  $('req-box').innerHTML =
+    '<div><span>Principal</span>' + r.req.Principal + '</div>' +
+    '<div><span>Action</span>' + r.req.Action + '</div>' +
+    '<div><span>Resource</span>' + r.req.Resource + '</div>' +
+    '<div><span>Context</span>' + r.req.Context + '</div>';
+
+  const pg = $('pol-grid');
+  pg.innerHTML = '';
+  r.policies.forEach(function(p){
+    const d = document.createElement('div');
+    d.className = 'pol-card';
+    d.innerHTML = '<h3>' + p.name + '</h3><pre class="pol-pre">' + p.json + '</pre>';
+    pg.appendChild(d);
+  });
+
+  document.querySelectorAll('.vbtn').forEach(function(b){
+    b.classList.remove('correct', 'wrong');
+    b.disabled = false;
+  });
+  announce(r.title + '. Action ' + r.req.Action);
+}
+
+function choose(verdict) {
+  if (state.solved) return;
+  const r = ROUNDS[state.round];
+  const btn = document.querySelector('.vbtn[data-v="' + verdict + '"]');
+  const fb = $('feedback');
+  fb.hidden = false;
+
+  if (verdict === r.ans) {
+    state.solved = true;
+    if (state.tried.size === 0) state.firstTry++;
+    if (btn) btn.classList.add('correct');
+    fb.className = 'feedback ok';
+    $('fb-text').innerHTML = '<strong>Verdict verified (' + verdict.replace('_', ' ') + '):</strong> ' + r.ok;
+    const pipe = $('pipeline');
+    pipe.innerHTML = '';
+    const cls = verdict === 'ALLOW' ? 'hit-allow' : (verdict === 'EXPLICIT_DENY' ? 'hit-deny' : 'hit-imp');
+    r.pipe.forEach(function(step){
+      const sp = document.createElement('span');
+      sp.className = 'step-chip ' + cls;
+      sp.textContent = step;
+      pipe.appendChild(sp);
+    });
+    pipe.hidden = false;
+    $('btn-next').hidden = false;
+    $('btn-next').textContent = state.round === ROUNDS.length - 1 ? 'View Evaluation Summary (Enter)' : 'Next Request (Enter)';
+    $('r-bar').style.width = (((state.round + 1) / ROUNDS.length) * 100) + '%';
+    document.querySelectorAll('.vbtn').forEach(function(b){ b.disabled = true; });
+    announce('Correct. ' + r.ok);
+    $('btn-next').focus();
+  } else {
+    if (!state.tried.has(verdict)) {
+      state.tried.add(verdict);
+      state.score = Math.max(40, state.score - 8);
+      $('r-score').textContent = 'Score: ' + state.score;
+    }
+    if (btn) { btn.classList.add('wrong'); btn.disabled = true; }
+    fb.className = 'feedback bad';
+    const msg = r.wrong[verdict] || 'Re-read the policy statements and conditions.';
+    $('fb-text').innerHTML = '<strong>Not quite:</strong> ' + msg;
+    $('pipeline').hidden = true;
+    announce('Not quite. ' + msg);
+  }
+}
+
+function nextRound() {
+  if (!state.solved) return;
+  if (state.round + 1 < ROUNDS.length) {
+    state.round++;
+    renderRound();
+  } else {
+    showScreen('end');
+    $('end-score').textContent = state.score + ' / 100';
+    $('end-summary').textContent = 'You evaluated all ' + ROUNDS.length + ' IAM requests (' + state.firstTry + ' of ' + ROUNDS.length + ' on the first try).';
+    announce('Evaluation complete. Score ' + state.score + ' out of 100.');
+  }
+}
+
+$('btn-start').addEventListener('click', startGame);
+$('btn-restart-top').addEventListener('click', startGame);
+$('btn-replay').addEventListener('click', startGame);
+$('btn-next').addEventListener('click', nextRound);
+document.querySelectorAll('.vbtn').forEach(function(b){
+  b.addEventListener('click', function(){ choose(b.dataset.v); });
+});
+$('btn-hint').addEventListener('click', function(){
+  const h = $('hint-box');
+  h.hidden = !h.hidden;
+  $('btn-hint').textContent = h.hidden ? 'Show hint (H)' : 'Hide hint (H)';
+});
+
+document.addEventListener('keydown', function(e){
+  if ($('screen-game').hidden) return;
+  if (e.key === '1') choose('ALLOW');
+  else if (e.key === '2') choose('EXPLICIT_DENY');
+  else if (e.key === '3') choose('IMPLICIT_DENY');
+  else if (e.key.toLowerCase() === 'h') $('btn-hint').click();
+  else if (e.key === 'Enter' && state.solved) { e.preventDefault(); nextRound(); }
+});
+</script>
+</body>
+</html>

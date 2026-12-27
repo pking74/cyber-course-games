@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Optional ungraded CYB 400 practice game: triage CrashLoopBackOff, ImagePullBackOff, Pending, OOMKilled, and readiness failures.">
+<title>Pod Triage: First Responder | CYB 400 Week 10</title>
+<style>
+  :root{
+    --bg:#0b0f19; --panel:#121929; --panel2:#182237; --ink:#f2f5ff; --muted:#a4b2cb;
+    --accent:#ffd166; --accent2:#ff8c42; --green:#48d597; --red:#ff6b7a; --cyan:#34d6ff;
+    --border:rgba(255,255,255,.14); --shadow:0 16px 40px rgba(0,0,0,.35);
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font-family:var(--sans);line-height:1.55;min-height:100vh;
+    background:radial-gradient(circle at 15% 0%,rgba(255,209,102,.13),transparent 34%),radial-gradient(circle at 86% 10%,rgba(255,107,122,.11),transparent 28%),var(--bg)}
+  .skip{position:absolute;left:-9999px;top:0;background:var(--accent);color:#04101d;padding:10px 14px;font-weight:800;z-index:99}
+  .skip:focus{left:12px;top:12px;border-radius:10px}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  a{color:var(--accent)}
+  code,.mono{font-family:var(--mono)}
+  button{font:inherit;color:inherit;cursor:pointer}
+  button:focus-visible,a:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+  .topbar{border-bottom:1px solid var(--border);background:rgba(11,15,25,.9);position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
+  .nav{max-width:1160px;margin:auto;padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800}
+  .hex{width:32px;height:32px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));clip-path:polygon(25% 6%,75% 6%,100% 50%,75% 94%,25% 94%,0 50%);color:#140c02;font-weight:900;font-size:.9rem}
+  .nav-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pill{font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,209,102,.35);color:var(--accent);background:rgba(255,209,102,.09)}
+  .btn-ghost{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-height:44px;font-weight:650;font-size:.9rem;text-decoration:none;display:inline-flex;align-items:center}
+  .btn-ghost:hover{background:rgba(255,255,255,.1)}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#140c02;border:0;border-radius:12px;padding:11px 18px;min-height:44px;font-weight:800;font-size:.98rem}
+  .btn-primary:hover{filter:brightness(1.07)}
+  .shell{max-width:1160px;margin:auto;padding:22px 18px 56px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02));border:1px solid var(--border);border-radius:18px;padding:22px;box-shadow:var(--shadow)}
+  h1{font-size:clamp(1.9rem,4.5vw,3rem);line-height:1.08;letter-spacing:-.03em;margin:12px 0}
+  h2{margin:0 0 8px;font-size:1.35rem}
+  h3{margin:0 0 8px;font-size:1.02rem}
+  .muted{color:var(--muted)}
+  .small{font-size:.86rem}
+  .lead{font-size:1.05rem;color:var(--muted);max-width:760px}
+  .rule-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+  .rule{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px}
+  .rule b{color:var(--accent);display:block;margin-bottom:4px}
+  .hud{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .progress{flex:1;min-width:180px;height:10px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+  .progress > div{height:100%;background:linear-gradient(90deg,var(--accent),var(--green));transition:width .25s ease}
+  .pod-banner{background:#070b13;border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-family:var(--mono);font-size:.82rem;overflow-x:auto;white-space:pre;margin-bottom:14px}
+  .st-bad{color:var(--red);font-weight:700} .st-warn{color:var(--accent);font-weight:700} .st-ok{color:var(--green);font-weight:700}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .tab{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:8px 13px;min-height:44px;font-family:var(--mono);font-size:.82rem;font-weight:700}
+  .tab[aria-selected="true"]{background:rgba(255,209,102,.16);border-color:var(--accent);color:var(--accent)}
+  .term{background:#060a12;border:1px solid var(--border);border-radius:14px;padding:14px;font-family:var(--mono);font-size:.81rem;line-height:1.5;overflow-x:auto;white-space:pre-wrap;min-height:175px;color:#d8e6ff}
+  .choices{display:grid;gap:10px;margin-top:12px}
+  .choice{text-align:left;background:var(--panel);border:2px solid var(--border);border-radius:14px;padding:12px 14px;min-height:48px;display:flex;align-items:flex-start;gap:11px;transition:border-color .15s,background .15s}
+  .choice:hover:not(:disabled){border-color:var(--accent);background:var(--panel2)}
+  .choice.correct{border-color:var(--green);background:rgba(72,213,151,.11)}
+  .choice.wrong{border-color:var(--red);background:rgba(255,107,122,.10);opacity:.85}
+  .keycap{font-family:var(--mono);font-size:.78rem;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.08);border:1px solid var(--border);flex-shrink:0}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  .hint-box{margin-top:10px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,209,102,.35);background:rgba(255,209,102,.08);color:#ffe7a8;font-size:.9rem}
+  .feedback{margin-top:14px;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:var(--panel)}
+  .feedback.ok{border-color:rgba(72,213,151,.5);background:rgba(72,213,151,.09)}
+  .feedback.bad{border-color:rgba(255,107,122,.5);background:rgba(255,107,122,.09)}
+  .end-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+  .score-big{font-size:2.4rem;font-weight:900;color:var(--green);line-height:1}
+  .cmd-list{margin:8px 0 0;padding-left:1.1rem}
+  .cmd-list li{margin:6px 0}
+  kbd{font-family:var(--mono);border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:0 6px;background:rgba(255,255,255,.06);font-size:.85em}
+  footer{max-width:1160px;margin:24px auto 0;padding:14px 18px 34px;border-top:1px solid var(--border);color:var(--muted);font-size:.84rem}
+  @media (max-width:860px){.rule-grid,.end-grid{grid-template-columns:1fr}}
+  @media (max-width:520px){.shell{padding:14px 12px 44px}.card{padding:14px}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to game</a>
+<div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+<header class="topbar">
+  <div class="nav">
+    <div class="brand"><div class="hex" aria-hidden="true">T</div><div>Pod Triage: First Responder</div></div>
+    <div class="nav-right">
+      <span class="pill">CYB 400 · Week 10 · optional practice</span>
+      <a class="btn-ghost" href="../">← All games</a>
+      <button type="button" id="btn-restart-top" class="btn-ghost" hidden>Restart</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="shell">
+  <section id="screen-start" class="card">
+    <span class="pill">Optional · Ungraded · Runs offline · No data collected</span>
+    <h1>Inspect the evidence before you touch the cluster.</h1>
+    <p class="lead">Production Pods are failing across six incidents: <code>ImagePullBackOff</code>, <code>Pending</code>, <code>CrashLoopBackOff</code>, <code>OOMKilled</code>, <code>CreateContainerConfigError</code>, and a <code>0/1 Running</code> readiness failure. Switch between simulated <code>kubectl</code> diagnostic tabs, identify the root cause, and apply the safe declarative fix.</p>
+    <div class="rule-grid">
+      <div class="rule"><b>1. Read Events &amp; Status first</b><code>kubectl describe pod</code> tells you why the scheduler or kubelet stopped before the container even ran.</div>
+      <div class="rule"><b>2. Check previous logs</b>When a container crashes in a loop, <code>kubectl logs --previous</code> captures stdout/stderr from the terminated run.</div>
+      <div class="rule"><b>3. Fix the Deployment, not the Pod</b>Deleting or patching a bare Pod owned by a Deployment does not fix the underlying template.</div>
+    </div>
+    <p class="small muted">6 incidents · About 10–15 minutes · Keyboard: <kbd>1</kbd>–<kbd>4</kbd> choose answer, <kbd>H</kbd> hint, <kbd>Enter</kbd> next incident.</p>
+    <div class="toolbar"><button type="button" id="btn-start" class="btn-primary">Start Triage Shift</button></div>
+  </section>
+
+  <section id="screen-game" hidden>
+    <div class="hud">
+      <div><strong id="r-kicker">Incident 1 of 6</strong> · <span id="r-score" class="muted">Score: 100</span></div>
+      <div class="progress" aria-hidden="true"><div id="r-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <h2 id="r-title"></h2>
+      <p id="r-brief" class="muted"></p>
+      <div id="pod-banner" class="pod-banner" aria-label="kubectl get pods output"></div>
+      <div class="tabs" role="tablist" aria-label="Diagnostic commands">
+        <button type="button" class="tab" role="tab" id="tab-desc" aria-selected="true">$ kubectl describe pod</button>
+        <button type="button" class="tab" role="tab" id="tab-logs" aria-selected="false">$ kubectl logs --previous</button>
+        <button type="button" class="tab" role="tab" id="tab-ev" aria-selected="false">$ kubectl get events</button>
+      </div>
+      <div id="term" class="term" tabindex="0" role="tabpanel" aria-labelledby="tab-desc"></div>
+      <h3 id="q-prompt" style="margin-top:16px"></h3>
+      <div id="choices" class="choices"></div>
+      <div class="toolbar">
+        <button type="button" id="btn-hint" class="btn-ghost">Show hint (H)</button>
+      </div>
+      <div id="hint-box" class="hint-box" hidden></div>
+      <div id="feedback" class="feedback" hidden>
+        <div id="fb-text"></div>
+        <div class="toolbar"><button type="button" id="btn-next" class="btn-primary" hidden>Next Incident (Enter)</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-end" class="card" hidden>
+    <span class="pill">Shift Complete</span>
+    <h2>Pod Triage Summary</h2>
+    <div class="end-grid">
+      <div class="rule">
+        <div class="score-big" id="end-score">100</div>
+        <p id="end-summary" class="muted"></p>
+        <h3>Key Takeaways</h3>
+        <ul class="cmd-list small">
+          <li><code>Pending</code> happens before a node is chosen — check <code>FailedScheduling</code> events first.</li>
+          <li><code>ImagePullBackOff</code> means kubelet cannot pull the image (bad tag, typo, or missing <code>imagePullSecret</code>).</li>
+          <li><code>CrashLoopBackOff</code> means the container starts and exits — check <code>Last State</code> (e.g., <code>OOMKilled</code> / Exit 137) and <code>logs --previous</code>.</li>
+          <li><code>Running 0/1</code> with zero restarts usually points to a failing <code>readinessProbe</code>, not a crash.</li>
+        </ul>
+      </div>
+      <div class="rule">
+        <h3>Run the Real Triage Workflow</h3>
+        <p class="small muted">Playing a game is optional practice, not evidence of skill. Use this command order in your CYB 400 lab:</p>
+        <ul class="cmd-list small">
+          <li><code>kubectl get pods -n &lt;ns&gt; -o wide</code> — check READY, STATUS, RESTARTS, and NODE.</li>
+          <li><code>kubectl describe pod &lt;pod&gt; -n &lt;ns&gt;</code> — inspect State, Last State, Exit Code, and Events.</li>
+          <li><code>kubectl logs &lt;pod&gt; -n &lt;ns&gt; --previous</code> — read output from the crashed container instance.</li>
+          <li><code>kubectl get events -n &lt;ns&gt; --sort-by=.lastTimestamp</code> — see cluster-wide warnings in order.</li>
+        </ul>
+        <div class="toolbar">
+          <button type="button" id="btn-replay" class="btn-primary">Play Again</button>
+          <a class="btn-ghost" href="../">Back to All Games</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>CYB 400 Kubernetes Administration and Security · Optional, ungraded practice · Synthetic cluster output · No login, cookies, or tracking.</footer>
+
+<script>
+'use strict';
+const ROUNDS = [
+  {
+    title: 'Incident 1: ImagePullBackOff After Release',
+    brief: 'A developer rolled out a new container tag for the campus API. Inspect the tabs and choose the exact diagnosis and declarative fix.',
+    banner: 'NAME                    READY   STATUS             RESTARTS   AGE\napi-7d4b9f8c6-k2p9m     0/1     <span class="st-bad">ImagePullBackOff</span>   0          2m',
+    tabs: {
+      desc: 'Name:         api-7d4b9f8c6-k2p9m\nNamespace:    campus-app\nNode:         worker-2\nContainers:\n  api:\n    Image:    registry.campus.local/api:v2.4.99\n    State:    Waiting\n      Reason: ImagePullBackOff\nEvents:\n  Normal   Pulling  2m  kubelet  Pulling image "registry.campus.local/api:v2.4.99"\n  Warning  Failed   2m  kubelet  Failed to pull image "registry.campus.local/api:v2.4.99": manifest unknown\n  Normal   BackOff  1m  kubelet  Back-off pulling image "registry.campus.local/api:v2.4.99"',
+      logs: 'Error from server (BadRequest): container "api" in pod "api-7d4b9f8c6-k2p9m" is waiting to start: image can\x27t be pulled',
+      ev: 'LAST SEEN   TYPE      REASON     OBJECT                    MESSAGE\n2m          Warning   Failed     pod/api-7d4b9f8c6-k2p9m   ErrImagePull: manifest unknown\n1m          Normal    BackOff    pod/api-7d4b9f8c6-k2p9m   Back-off pulling image'
+    },
+    prompt: 'What is the root cause and the right fix?',
+    hint: 'Look at the kubelet Failed event in describe pod: "manifest unknown" means that image tag does not exist in the registry.',
+    choices: [
+      { id:'a', ok:true, label:'Image tag v2.4.99 does not exist ("manifest unknown"); fix the image tag in the Deployment manifest and re-apply.',
+        fb:'Correct! ErrImagePull with "manifest unknown" means the registry has no such tag. Updating the Deployment manifest rolls out a valid Pod.' },
+      { id:'b', ok:false, label:'The Pod ran out of memory; increase resources.limits.memory in the Deployment.',
+        fb:'No — the container never even started, so memory limits are not involved. Read the kubelet Failed event.' },
+      { id:'c', ok:false, label:'Run kubectl delete pod api-7d4b9f8c6-k2p9m so the ReplicaSet recreates it with a working image.',
+        fb:'Deleting the Pod will just recreate it with the same broken Deployment template (v2.4.99).' },
+      { id:'d', ok:false, label:'Add a toleration because worker-2 is tainted.',
+        fb:'The Pod is already scheduled on worker-2! Scheduling succeeded; image pulling failed.' }
+    ]
+  },
+  {
+    title: 'Incident 2: Stuck in Pending',
+    brief: 'A new reporting worker has been Pending for 6 minutes and has no assigned node.',
+    banner: 'NAME                         READY   STATUS    RESTARTS   AGE   NODE\nreport-job-5c8b7f9d4-m8n1q   0/1     <span class="st-warn">Pending</span>   0          6m    &lt;none&gt;',
+    tabs: {
+      desc: 'Name:       report-job-5c8b7f9d4-m8n1q\nNamespace:  analytics\nNode:       &lt;none&gt;\nContainers:\n  worker:\n    Requests:\n      cpu:     500m\n      memory:  16Gi\nEvents:\n  Warning  FailedScheduling  30s (x6 over 6m)  default-scheduler  0/3 nodes are available: 3 Insufficient memory.',
+      logs: 'Error: container "worker" has not been scheduled to a node yet.',
+      ev: 'LAST SEEN   TYPE      REASON             OBJECT                             MESSAGE\n30s         Warning   FailedScheduling   pod/report-job-5c8b7f9d4-m8n1q     0/3 nodes are available: 3 Insufficient memory.'
+    },
+    prompt: 'Why is the Pod Pending, and how do you fix it?',
+    hint: 'Check the Pod\x27s memory request (16Gi) and the default-scheduler FailedScheduling message.',
+    choices: [
+      { id:'a', ok:false, label:'The container crashed on startup; inspect kubectl logs --previous.',
+        fb:'A Pending Pod has never been scheduled to a node, so no container has ever run.' },
+      { id:'b', ok:true, label:'The Pod requests 16Gi of memory, which exceeds available memory on all 3 nodes; right-size resources.requests.memory in the Deployment (or add node capacity).',
+        fb:'Correct! FailedScheduling ("3 Insufficient memory") tells you kube-scheduler filtered out every node because none could satisfy the 16Gi request.' },
+      { id:'c', ok:false, label:'The container image registry is unreachable; add an imagePullSecret.',
+        fb:'Image pulling happens on a node after scheduling. Here Node is <none>.' },
+      { id:'d', ok:false, label:'The readinessProbe is failing; change the probe path to /health.',
+        fb:'Readiness probes only run after a container is Running on a node.' }
+    ]
+  },
+  {
+    title: 'Incident 3: CrashLoopBackOff (Exit Code 1)',
+    brief: 'The checkout-api Pod starts, exits immediately, and keeps restarting with exponential backoff.',
+    banner: 'NAME                            READY   STATUS             RESTARTS   AGE\ncheckout-api-6f9c7d8b5-x4v2z    0/1     <span class="st-bad">CrashLoopBackOff</span>   5          4m',
+    tabs: {
+      desc: 'Name:       checkout-api-6f9c7d8b5-x4v2z\nNamespace:  checkout\nNode:       worker-1\nContainers:\n  api:\n    State:        Waiting\n      Reason:     CrashLoopBackOff\n    Last State:   Terminated\n      Reason:     Error\n      Exit Code:  1\nEvents:\n  Normal   Started  1m (x5)  kubelet  Started container api\n  Warning  BackOff  10s      kubelet  Back-off restarting failed container api',
+      logs: '2026-12-27T14:02:11Z INFO  Starting checkout-api v1.8.2\n2026-12-27T14:02:11Z FATAL Configuration error: required environment variable DATABASE_URL is not set\n2026-12-27T14:02:11Z ERROR Exiting with code 1',
+      ev: 'LAST SEEN   TYPE      REASON    OBJECT                               MESSAGE\n10s         Warning   BackOff   pod/checkout-api-6f9c7d8b5-x4v2z     Back-off restarting failed container api'
+    },
+    prompt: 'Which diagnostic tab reveals the root cause, and what is the fix?',
+    hint: 'Click the "$ kubectl logs --previous" tab to see what the application printed right before exiting with code 1.',
+    choices: [
+      { id:'a', ok:false, label:'describe pod shows OOMKilled; increase memory limits.',
+        fb:'Look closely at Last State: Reason is Error (Exit Code 1), not OOMKilled (Exit Code 137). Check logs --previous!' },
+      { id:'b', ok:false, label:'get events shows FailedScheduling; remove node taints.',
+        fb:'The Pod is already scheduled on worker-1 and started 5 times.' },
+      { id:'c', ok:true, label:'logs --previous shows FATAL: DATABASE_URL is not set; add the missing env / SecretKeyRef in the Deployment manifest and re-apply.',
+        fb:'Correct! Exit Code 1 is an application error, and kubectl logs --previous immediately exposes the missing DATABASE_URL environment variable.' },
+      { id:'d', ok:false, label:'Increase the livenessProbe initialDelaySeconds.',
+        fb:'The app exited on its own in under a second due to missing configuration, not a liveness probe kill.' }
+    ]
+  },
+  {
+    title: 'Incident 4: CrashLoopBackOff (OOMKilled)',
+    brief: 'A cache-warmer Pod runs for ~20 seconds, then dies repeatedly without printing an application stack trace.',
+    banner: 'NAME                            READY   STATUS             RESTARTS   AGE\ncache-warmer-8b5d4c6f7-q9w1r    0/1     <span class="st-bad">CrashLoopBackOff</span>   4          3m',
+    tabs: {
+      desc: 'Name:       cache-warmer-8b5d4c6f7-q9w1r\nNamespace:  catalog\nNode:       worker-3\nContainers:\n  warmer:\n    Limits:\n      memory:     128Mi\n    State:        Waiting\n      Reason:     CrashLoopBackOff\n    Last State:   Terminated\n      Reason:     OOMKilled\n      Exit Code:  137\nEvents:\n  Normal   Started  40s (x4)  kubelet  Started container warmer\n  Warning  BackOff  8s        kubelet  Back-off restarting failed container warmer',
+      logs: '2026-12-27T14:10:01Z INFO  Loading product index into memory...\n2026-12-27T14:10:12Z INFO  Loaded 45,000 items (118 MiB allocated)\n2026-12-27T14:10:18Z INFO  Building search trie...',
+      ev: 'LAST SEEN   TYPE      REASON    OBJECT                               MESSAGE\n8s          Warning   BackOff   pod/cache-warmer-8b5d4c6f7-q9w1r     Back-off restarting failed container warmer'
+    },
+    prompt: 'What killed the container, and what is the right remediation?',
+    hint: 'Check Last State in describe pod: Reason OOMKilled with Exit Code 137 (128 + 9 = SIGKILL from the kernel OOM killer).',
+    choices: [
+      { id:'a', ok:true, label:'The Linux kernel OOM-killed the container (Exit Code 137) when it exceeded its 128Mi memory limit; raise resources.limits.memory (and review memory usage) in the Deployment.',
+        fb:'Correct! Exit Code 137 + Reason: OOMKilled is the classic signature of hitting the container cgroup memory limit.' },
+      { id:'b', ok:false, label:'The image tag is missing; pull a newer tag.',
+        fb:'The container ran for 18+ seconds and logged startup progress before being killed.' },
+      { id:'c', ok:false, label:'The ServiceAccount lacks RBAC permissions to read ConfigMaps.',
+        fb:'There is no 403 Forbidden error; the kernel terminated the process at 128Mi.' },
+      { id:'d', ok:false, label:'The node itself is NotReady; cordon worker-3.',
+        fb:'worker-3 is healthy and simply enforcing the Pod\x27s 128Mi cgroup memory limit.' }
+    ]
+  },
+  {
+    title: 'Incident 5: CreateContainerConfigError',
+    brief: 'A TLS proxy Pod was scheduled to worker-1, pulled its image, and then stalled before starting.',
+    banner: 'NAME                           READY   STATUS                       RESTARTS   AGE\ntls-proxy-4d7c8b9a2-t6y8u      0/1     <span class="st-bad">CreateContainerConfigError</span>   0          3m',
+    tabs: {
+      desc: 'Name:       tls-proxy-4d7c8b9a2-t6y8u\nNamespace:  checkout\nNode:       worker-1\nContainers:\n  proxy:\n    State:    Waiting\n      Reason: CreateContainerConfigError\n    Environment:\n      TLS_KEY:  &lt;set to the key \x27tls.key\x27 in secret \x27payment-tls\x27&gt;\nEvents:\n  Normal   Pulled   3m  kubelet  Successfully pulled image "envoyproxy/envoy:v1.31"\n  Warning  Failed   1m  kubelet  Error: secret "payment-tls" not found',
+      logs: 'Error from server (BadRequest): container "proxy" in pod "tls-proxy-4d7c8b9a2-t6y8u" is waiting to start: CreateContainerConfigError',
+      ev: 'LAST SEEN   TYPE      REASON   OBJECT                            MESSAGE\n1m          Warning   Failed   pod/tls-proxy-4d7c8b9a2-t6y8u     Error: secret "payment-tls" not found'
+    },
+    prompt: 'What is blocking container startup?',
+    hint: 'Read the Warning Failed event: kubelet is looking for a Secret in namespace "checkout".',
+    choices: [
+      { id:'a', ok:false, label:'The Envoy container image is corrupted.',
+        fb:'Events show "Successfully pulled image". The failure happened while resolving container config.' },
+      { id:'b', ok:false, label:'The container exceeded its CPU limit.',
+        fb:'CPU limits throttle containers; they never produce CreateContainerConfigError.' },
+      { id:'c', ok:true, label:'The referenced Secret "payment-tls" does not exist in namespace "checkout"; create/sync the Secret in "checkout" (or fix the secretName reference).',
+        fb:'Correct! CreateContainerConfigError occurs when kubelet cannot resolve a required Secret or ConfigMap referenced by env or envFrom.' },
+      { id:'d', ok:false, label:'The Pod needs a ClusterRoleBinding to mount Secrets.',
+        fb:'kubelet resolves Secrets referenced in Pod spec; the Secret itself is missing from namespace checkout.' }
+    ]
+  },
+  {
+    title: 'Incident 6: Running 0/1 (No Traffic Reaches the Pod)',
+    brief: 'The billing-web Pod is Running with 0 restarts, yet the Service has zero ready endpoints and users get 503 errors.',
+    banner: 'NAME                            READY   STATUS    RESTARTS   AGE\nbilling-web-9a2e3f4b1-p5m3k     <span class="st-warn">0/1</span>     <span class="st-ok">Running</span>   0          5m',
+    tabs: {
+      desc: 'Name:       billing-web-9a2e3f4b1-p5m3k\nNamespace:  billing\nNode:       worker-2\nContainers:\n  web:\n    Port:       8081/TCP\n    State:      Running\n    Ready:      False\n    Readiness:  http-get http://:8080/healthz delay=5s timeout=1s period=10s\nEvents:\n  Normal   Started    5m                 kubelet  Started container web\n  Warning  Unhealthy  10s (x28 over 5m)  kubelet  Readiness probe failed: Get "http://10.244.2.19:8080/healthz": dial tcp 10.244.2.19:8080: connect: connection refused',
+      logs: '2026-12-27T14:20:02Z INFO  billing-web listening on 0.0.0.0:8081\n2026-12-27T14:20:02Z INFO  Health endpoint active at /healthz on port 8081',
+      ev: 'LAST SEEN   TYPE      REASON      OBJECT                             MESSAGE\n10s         Warning   Unhealthy   pod/billing-web-9a2e3f4b1-p5m3k    Readiness probe failed: connection refused on :8080'
+    },
+    prompt: 'Why is the Pod Running yet 0/1 Ready, and how do you fix it?',
+    hint: 'Compare the port the app listens on (in logs & containerPort) with the port in the Readiness probe!',
+    choices: [
+      { id:'a', ok:false, label:'The app crashed; inspect OOMKilled events.',
+        fb:'RESTARTS is 0 and State is Running — the app is healthy, just not passing its readiness check.' },
+      { id:'b', ok:false, label:'Delete the Service and recreate it as a NodePort.',
+        fb:'Changing the Service type will not add an unready Pod (0/1) to the Service endpoints.' },
+      { id:'c', ok:true, label:'The readinessProbe checks port 8080, but billing-web listens on port 8081; update readinessProbe.httpGet.port to 8081 in the Deployment manifest.',
+        fb:'Correct! Because the readiness probe gets "connection refused" on 8080, Kubernetes keeps Ready=False (0/1) and excludes the Pod from Service endpoints.' },
+      { id:'d', ok:false, label:'Disable readiness probes permanently so Kubernetes routes traffic immediately.',
+        fb:'Removing probes hides real failures during rollouts; fix the probe port instead.' }
+    ]
+  }
+];
+
+let state = { round: 0, score: 100, firstTry: 0, solved: false, tried: new Set(), tab: 'desc' };
+const $ = function(id){ return document.getElementById(id); };
+const announce = function(msg){ const el = $('live'); el.textContent = ''; setTimeout(function(){ el.textContent = msg; }, 25); };
+
+function showScreen(name) {
+  ['start', 'game', 'end'].forEach(function(s){ $('screen-' + s).hidden = (s !== name); });
+  $('btn-restart-top').hidden = (name !== 'game');
+}
+
+function startGame() {
+  state = { round: 0, score: 100, firstTry: 0, solved: false, tried: new Set(), tab: 'desc' };
+  showScreen('game');
+  renderRound();
+}
+
+function setTab(tabKey) {
+  state.tab = tabKey;
+  const r = ROUNDS[state.round];
+  ['desc', 'logs', 'ev'].forEach(function(k){
+    $('tab-' + k).setAttribute('aria-selected', String(k === tabKey));
+  });
+  $('term').setAttribute('aria-labelledby', 'tab-' + tabKey);
+  $('term').textContent = r.tabs[tabKey];
+}
+
+function renderRound() {
+  const r = ROUNDS[state.round];
+  state.solved = false;
+  state.tried = new Set();
+  $('r-kicker').textContent = 'Incident ' + (state.round + 1) + ' of ' + ROUNDS.length;
+  $('r-score').textContent = 'Score: ' + state.score;
+  $('r-bar').style.width = ((state.round / ROUNDS.length) * 100) + '%';
+  $('r-title').textContent = r.title;
+  $('r-brief').textContent = r.brief;
+  $('pod-banner').innerHTML = r.banner;
+  $('q-prompt').textContent = r.prompt;
+  $('hint-box').hidden = true;
+  $('hint-box').textContent = r.hint;
+  $('btn-hint').textContent = 'Show hint (H)';
+  $('feedback').hidden = true;
+  $('btn-next').hidden = true;
+  setTab('desc');
+
+  const box = $('choices');
+  box.innerHTML = '';
+  r.choices.forEach(function(c, idx){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'choice';
+    b.dataset.choice = c.id;
+    b.innerHTML = '<span class="keycap" aria-hidden="true">' + (idx + 1) + '</span><span>' + c.label + '</span>';
+    b.addEventListener('click', function(){ choose(c.id); });
+    box.appendChild(b);
+  });
+  announce(r.title + '. ' + r.brief);
+}
+
+function choose(choiceId) {
+  if (state.solved) return;
+  const r = ROUNDS[state.round];
+  const c = r.choices.find(function(x){ return x.id === choiceId; });
+  if (!c) return;
+  const btn = $('choices').querySelector('[data-choice="' + choiceId + '"]');
+  const fb = $('feedback');
+  fb.hidden = false;
+
+  if (c.ok) {
+    state.solved = true;
+    if (state.tried.size === 0) state.firstTry++;
+    if (btn) btn.classList.add('correct');
+    fb.className = 'feedback ok';
+    $('fb-text').innerHTML = '<strong>Incident resolved:</strong> ' + c.fb;
+    $('btn-next').hidden = false;
+    $('btn-next').textContent = state.round === ROUNDS.length - 1 ? 'View Triage Summary (Enter)' : 'Next Incident (Enter)';
+    $('r-bar').style.width = (((state.round + 1) / ROUNDS.length) * 100) + '%';
+    $('choices').querySelectorAll('button').forEach(function(b){ b.disabled = true; });
+    announce('Correct. ' + c.fb);
+    $('btn-next').focus();
+  } else {
+    if (!state.tried.has(choiceId)) {
+      state.tried.add(choiceId);
+      state.score = Math.max(40, state.score - 8);
+      $('r-score').textContent = 'Score: ' + state.score;
+    }
+    if (btn) { btn.classList.add('wrong'); btn.disabled = true; }
+    fb.className = 'feedback bad';
+    $('fb-text').innerHTML = '<strong>Check the evidence again:</strong> ' + c.fb;
+    announce('Not quite. ' + c.fb);
+  }
+}
+
+function nextRound() {
+  if (!state.solved) return;
+  if (state.round + 1 < ROUNDS.length) {
+    state.round++;
+    renderRound();
+  } else {
+    showScreen('end');
+    $('end-score').textContent = state.score + ' / 100';
+    $('end-summary').textContent = 'You triaged all ' + ROUNDS.length + ' Pod incidents (' + state.firstTry + ' of ' + ROUNDS.length + ' on the first try).';
+    announce('Shift complete. Score ' + state.score + ' out of 100.');
+  }
+}
+
+$('btn-start').addEventListener('click', startGame);
+$('btn-restart-top').addEventListener('click', startGame);
+$('btn-replay').addEventListener('click', startGame);
+$('btn-next').addEventListener('click', nextRound);
+$('tab-desc').addEventListener('click', function(){ setTab('desc'); });
+$('tab-logs').addEventListener('click', function(){ setTab('logs'); });
+$('tab-ev').addEventListener('click', function(){ setTab('ev'); });
+$('btn-hint').addEventListener('click', function(){
+  const h = $('hint-box');
+  h.hidden = !h.hidden;
+  $('btn-hint').textContent = h.hidden ? 'Show hint (H)' : 'Hide hint (H)';
+});
+
+document.addEventListener('keydown', function(e){
+  if ($('screen-game').hidden) return;
+  const r = ROUNDS[state.round];
+  if (e.key >= '1' && e.key <= '4') {
+    const idx = Number(e.key) - 1;
+    if (r.choices[idx]) choose(r.choices[idx].id);
+  } else if (e.key.toLowerCase() === 'h') {
+    $('btn-hint').click();
+  } else if (e.key === 'Enter' && state.solved) {
+    e.preventDefault();
+    nextRound();
+  }
+});
+</script>
+</body>
+</html>

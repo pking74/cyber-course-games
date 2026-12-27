@@ -7,56 +7,107 @@
 <meta name="description" content="Optional, ungraded browser practice games for CYB 400 Kubernetes Administration and Security and CYB 331 Cloud Security.">
 <title>Cyber Course Games | CYB 400 and CYB 331 practice</title>
 <style>
-  :root{--bg:#07111f;--panel:#0d1b2d;--ink:#eaf3ff;--muted:#a9bdd3;--blue:#58a6ff;--cyan:#34d6ff;--green:#48d597;--yellow:#ffd166;--purple:#b99cff;--border:rgba(255,255,255,.14);--shadow:0 18px 45px rgba(0,0,0,.28)}
+  :root{--bg:#07111f;--panel:#0d1b2d;--ink:#eaf3ff;--muted:#a9bdd3;--blue:#58a6ff;--cyan:#34d6ff;--green:#48d597;--yellow:#ffd166;--purple:#b99cff;--orange:#ff8c42;--border:rgba(255,255,255,.14);--shadow:0 18px 45px rgba(0,0,0,.28)}
   *{box-sizing:border-box}
   body{margin:0;color:var(--ink);line-height:1.6;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:radial-gradient(circle at 20% 0%,rgba(52,214,255,.13),transparent 32%),radial-gradient(circle at 85% 12%,rgba(185,156,255,.12),transparent 26%),var(--bg);min-height:100vh}
   a{color:var(--cyan)}
   code{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
-  .shell{max-width:1080px;margin:auto;padding:0 20px 60px}
+  .shell{max-width:1120px;margin:auto;padding:0 20px 60px}
   .topbar{border-bottom:1px solid var(--border);background:rgba(7,17,31,.85)}
-  .nav{max-width:1080px;margin:auto;padding:12px 20px;display:flex;align-items:center;gap:10px;font-weight:800}
+  .nav{max-width:1120px;margin:auto;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:800}
+  .brand{display:flex;align-items:center;gap:10px}
   .hex{width:34px;height:34px;display:grid;place-items:center;background:linear-gradient(135deg,var(--blue),var(--cyan));clip-path:polygon(25% 6%,75% 6%,100% 50%,75% 94%,25% 94%,0 50%);color:#04101d;font-weight:900}
-  .hero{padding:48px 0 20px}
+  .hero{padding:44px 0 18px}
   .eyebrow{display:inline-flex;border:1px solid rgba(52,214,255,.25);color:var(--cyan);background:rgba(52,214,255,.07);border-radius:999px;padding:5px 11px;font-size:.86rem;font-weight:700}
-  h1{font-size:clamp(2.2rem,5.5vw,4rem);line-height:1;letter-spacing:-.04em;margin:18px 0 14px}
+  h1{font-size:clamp(2.1rem,5.2vw,3.6rem);line-height:1.03;letter-spacing:-.04em;margin:16px 0 12px}
   .gradient{background:linear-gradient(90deg,#fff,var(--cyan),var(--purple));-webkit-background-clip:text;background-clip:text;color:transparent}
-  .lead{max-width:760px;font-size:1.1rem;color:var(--muted)}
-  .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));margin-top:18px}
+  .lead{max-width:760px;font-size:1.08rem;color:var(--muted)}
+  .course-h{margin:34px 0 6px;font-size:1.45rem;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .course-sub{margin:0 0 14px;color:var(--muted);font-size:.95rem}
+  .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
   .card{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.022));border:1px solid var(--border);border-radius:18px;padding:20px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
-  .card h2{margin:0;font-size:1.2rem}
-  .card p{margin:0;color:var(--muted)}
-  .tag{align-self:flex-start;font-size:.78rem;font-weight:700;border-radius:999px;padding:3px 9px;border:1px solid rgba(255,209,102,.35);color:var(--yellow);background:rgba(255,209,102,.08)}
-  .tag.soon{border-color:var(--border);color:var(--muted);background:rgba(255,255,255,.04)}
-  .btn{align-self:flex-start;margin-top:6px;display:inline-block;text-decoration:none;background:linear-gradient(135deg,var(--blue),var(--cyan));color:#04111f;padding:10px 15px;border-radius:12px;font-weight:750;min-height:44px}
+  .card h3{margin:0;font-size:1.15rem}
+  .card p{margin:0;color:var(--muted);font-size:.95rem;flex:1}
+  .tag{align-self:flex-start;font-size:.78rem;font-weight:700;border-radius:999px;padding:3px 9px;border:1px solid rgba(52,214,255,.35);color:var(--cyan);background:rgba(52,214,255,.08)}
+  .tag.cyb331{border-color:rgba(72,213,151,.35);color:var(--green);background:rgba(72,213,151,.08)}
+  .btn{align-self:flex-start;margin-top:8px;display:inline-flex;align-items:center;text-decoration:none;background:linear-gradient(135deg,var(--blue),var(--cyan));color:#04111f;padding:10px 15px;border-radius:12px;font-weight:750;min-height:44px}
+  .btn.g331{background:linear-gradient(135deg,var(--green),var(--cyan))}
   .btn:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
-  footer{color:var(--muted);font-size:.85rem;margin-top:36px;border-top:1px solid var(--border);padding-top:14px}
+  footer{color:var(--muted);font-size:.85rem;margin-top:42px;border-top:1px solid var(--border);padding-top:14px}
 </style>
 </head>
 <body>
-<header class="topbar"><div class="nav"><div class="hex" aria-hidden="true">K</div><div>Cyber Course Games</div></div></header>
+<header class="topbar"><div class="nav"><div class="brand"><div class="hex" aria-hidden="true">K</div><div>Cyber Course Games</div></div><div style="font-size:.84rem;color:var(--muted)">8 offline-ready games</div></div></header>
 <main class="shell">
 
 <section class="hero">
   <span class="eyebrow">CYB 400 · CYB 331 · optional practice</span>
   <h1>Practice the idea.<br><span class="gradient">Then prove it in the lab.</span></h1>
-  <p class="lead">Short browser games for practice between lessons. They are optional and ungraded. Playing a game is practice, not evidence of skill; your labs and other graded work are where you show what you can do.</p>
+  <p class="lead">Short browser games for practice between lessons. They are optional and ungraded, need no login, and collect no data. Playing a game is practice, not evidence of skill; your labs and other graded work are where you show what you can do.</p>
 </section>
-<section aria-labelledby="games-h">
-  <h2 id="games-h">Games</h2>
+
+<section aria-labelledby="cyb400-h">
+  <h2 id="cyb400-h" class="course-h">CYB 400 — Kubernetes Administration and Security</h2>
+  <p class="course-sub">Declarative reconciliation, RBAC least privilege, scheduling, and Pod troubleshooting.</p>
   <div class="grid">
     <article class="card">
-      <span class="tag">CYB 400 · Week 1 · pilot</span>
-      <h2>Control Loop: You Are the Controller</h2>
-      <p>Play the controller loop. Compare desired and actual state, decide which component acts, and watch manual and imperative changes get reverted. About 10–15 minutes.</p>
+      <span class="tag">CYB 400 · Week 1</span>
+      <h3>Control Loop: You Are the Controller</h3>
+      <p>Play the controller loop. Compare desired and actual state, decide which component acts, and watch imperative changes get reverted. About 10–15 min.</p>
       <a class="btn" href="cyb400-reconciliation/">Play Control Loop</a>
     </article>
     <article class="card">
-      <span class="tag soon">Coming later</span>
-      <h2>More CYB 400 and CYB 331 games</h2>
-      <p>Planned ideas include scheduler placement, RBAC least privilege, Pod triage, shared responsibility, IAM policy evaluation, public storage exposure, and audit-log timelines.</p>
+      <span class="tag">CYB 400 · Week 7</span>
+      <h3>Least Privilege: RBAC Policy Builder</h3>
+      <p>Build minimal Kubernetes Roles, ClusterRoles, and Bindings for five ServiceAccount tickets with live YAML preview. About 10–15 min.</p>
+      <a class="btn" href="cyb400-rbac/">Play RBAC Builder</a>
+    </article>
+    <article class="card">
+      <span class="tag">CYB 400 · Week 9</span>
+      <h3>Node Fit: You Are kube-scheduler</h3>
+      <p>Place incoming Pods onto cluster nodes using resource requests, nodeSelector labels, and NoSchedule / PreferNoSchedule / NoExecute taints. About 10 min.</p>
+      <a class="btn" href="cyb400-scheduler/">Play Node Fit</a>
+    </article>
+    <article class="card">
+      <span class="tag">CYB 400 · Week 10</span>
+      <h3>Pod Triage: First Responder</h3>
+      <p>Inspect simulated kubectl describe, logs --previous, and events to diagnose ImagePullBackOff, Pending, CrashLoopBackOff, OOMKilled, and readiness failures. About 10–15 min.</p>
+      <a class="btn" href="cyb400-pod-triage/">Play Pod Triage</a>
     </article>
   </div>
 </section>
+
+<section aria-labelledby="cyb331-h">
+  <h2 id="cyb331-h" class="course-h">CYB 331 — Cloud Security</h2>
+  <p class="course-sub">Shared responsibility, storage exposure, IAM policy evaluation, and CloudTrail log investigation.</p>
+  <div class="grid">
+    <article class="card">
+      <span class="tag cyb331">CYB 331 · Module 1</span>
+      <h3>Who Owns the Control? Shared Responsibility</h3>
+      <p>Sort 20 security controls across Cloud Provider, Shared, and Customer as the boundary shifts from IaaS to PaaS to SaaS. About 10 min.</p>
+      <a class="btn g331" href="cyb331-shared-responsibility/">Play Responsibility Sorter</a>
+    </article>
+    <article class="card">
+      <span class="tag cyb331">CYB 331 · Module 4</span>
+      <h3>Bucket Lockdown: Public Storage Audit</h3>
+      <p>Audit S3 Block Public Access switches, Object Ownership (ACLs), and Bucket Policies to spot real exposures and avoid false positives. About 10 min.</p>
+      <a class="btn g331" href="cyb331-public-storage/">Play Bucket Lockdown</a>
+    </article>
+    <article class="card">
+      <span class="tag cyb331">CYB 331 · Module 9</span>
+      <h3>Policy Evaluator: IAM Allow or Deny?</h3>
+      <p>Trace AWS IAM policy evaluation across explicit denies, MFA conditions, Organization SCPs, Permissions Boundaries, and NotAction. About 10 min.</p>
+      <a class="btn g331" href="cyb331-iam-deny/">Play Policy Evaluator</a>
+    </article>
+    <article class="card">
+      <span class="tag cyb331">CYB 331 · Module 9</span>
+      <h3>Trail Hunter: CloudTrail Timeline</h3>
+      <p>Investigate a synthetic leaked-key incident in CloudTrail JSON logs to separate benign noise, spot persistence and evasion, and choose containment order. About 10–15 min.</p>
+      <a class="btn g331" href="cyb331-cloudtrail/">Play Trail Hunter</a>
+    </article>
+  </div>
+</section>
+
 <footer>Optional, ungraded practice. Games run in your browser with no login and collect no data. Source: <a href="https://github.com/pking74/cyber-course-games">github.com/pking74/cyber-course-games</a> (MIT).</footer>
 </main>
 </body>

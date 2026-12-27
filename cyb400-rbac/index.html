@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Optional ungraded CYB 400 practice game: build least-privilege Kubernetes RBAC Roles, ClusterRoles, and Bindings.">
+<title>Least Privilege: RBAC Policy Builder | CYB 400 Week 7</title>
+<style>
+  :root{
+    --bg:#080f1e; --panel:#101a30; --panel2:#15223e; --ink:#eef2ff; --muted:#a6b4d0;
+    --accent:#b99cff; --accent2:#58a6ff; --green:#48d597; --yellow:#ffd166; --red:#ff6b7a;
+    --border:rgba(255,255,255,.14); --shadow:0 16px 40px rgba(0,0,0,.32);
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font-family:var(--sans);line-height:1.55;min-height:100vh;
+    background:radial-gradient(circle at 15% 0%,rgba(185,156,255,.15),transparent 34%),radial-gradient(circle at 88% 12%,rgba(88,166,255,.12),transparent 28%),var(--bg)}
+  .skip{position:absolute;left:-9999px;top:0;background:var(--yellow);color:#04101d;padding:10px 14px;font-weight:800;z-index:99}
+  .skip:focus{left:12px;top:12px;border-radius:10px}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  a{color:var(--accent)}
+  code,.mono{font-family:var(--mono);overflow-wrap:anywhere;word-break:break-word}
+  button{font:inherit;color:inherit;cursor:pointer}
+  button:focus-visible,a:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+  .topbar{border-bottom:1px solid var(--border);background:rgba(8,15,30,.9);position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
+  .nav{max-width:1160px;margin:auto;padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800}
+  .hex{width:32px;height:32px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));clip-path:polygon(25% 6%,75% 6%,100% 50%,75% 94%,25% 94%,0 50%);color:#070d1a;font-weight:900;font-size:.9rem}
+  .nav-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pill{font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid rgba(185,156,255,.35);color:var(--accent);background:rgba(185,156,255,.09)}
+  .btn-ghost{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-height:44px;font-weight:650;font-size:.9rem;text-decoration:none;display:inline-flex;align-items:center}
+  .btn-ghost:hover{background:rgba(255,255,255,.1)}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#070d1a;border:0;border-radius:12px;padding:11px 18px;min-height:44px;font-weight:800;font-size:.98rem}
+  .btn-primary:hover{filter:brightness(1.07)}
+  .shell{max-width:1160px;margin:auto;padding:22px 18px 56px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02));border:1px solid var(--border);border-radius:18px;padding:22px;box-shadow:var(--shadow)}
+  h1{font-size:clamp(1.9rem,4.5vw,3rem);line-height:1.08;letter-spacing:-.03em;margin:12px 0}
+  h2{margin:0 0 8px;font-size:1.35rem}
+  h3{margin:0 0 8px;font-size:1.02rem}
+  .muted{color:var(--muted)}
+  .small{font-size:.86rem}
+  .lead{font-size:1.05rem;color:var(--muted);max-width:760px}
+  .rule-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+  .rule{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px}
+  .rule b{color:var(--accent);display:block;margin-bottom:4px}
+  .hud{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .progress{flex:1;min-width:180px;height:10px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+  .progress > div{height:100%;background:linear-gradient(90deg,var(--accent),var(--green));transition:width .25s ease}
+  .ticket{background:rgba(185,156,255,.08);border:1px solid rgba(185,156,255,.32);border-radius:14px;padding:14px 16px;margin-bottom:16px}
+  .builder-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+  .group{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+  .group-title{font-size:.85rem;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px}
+  .toggles{display:flex;flex-wrap:wrap;gap:8px}
+  .tog{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-height:44px;font-family:var(--mono);font-size:.85rem;font-weight:650;transition:background .15s,border-color .15s}
+  .tog:hover{background:rgba(255,255,255,.09)}
+  .tog[aria-pressed="true"]{background:rgba(185,156,255,.22);border-color:var(--accent);color:#fff}
+  .tog.danger[aria-pressed="true"]{background:rgba(255,209,102,.18);border-color:var(--yellow);color:var(--yellow)}
+  .yaml{background:#060c18;border:1px solid var(--border);border-radius:14px;padding:14px;font-family:var(--mono);font-size:.82rem;line-height:1.5;overflow-x:auto;white-space:pre}
+  .yk{color:var(--accent)} .ys{color:var(--green)} .yc{color:#7c90b2} .yv{color:var(--yellow)}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  .hint-box{margin-top:10px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,209,102,.35);background:rgba(255,209,102,.08);color:#ffe7a8;font-size:.9rem}
+  .feedback{margin-top:14px;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:var(--panel)}
+  .feedback.ok{border-color:rgba(72,213,151,.5);background:rgba(72,213,151,.09)}
+  .feedback.bad{border-color:rgba(255,107,122,.5);background:rgba(255,107,122,.09)}
+  .check-list{margin:8px 0 0;padding-left:1.1rem}
+  .check-list li{margin:4px 0}
+  .end-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+  .score-big{font-size:2.4rem;font-weight:900;color:var(--green);line-height:1}
+  kbd{font-family:var(--mono);border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:0 6px;background:rgba(255,255,255,.06);font-size:.85em}
+  footer{max-width:1160px;margin:24px auto 0;padding:14px 18px 34px;border-top:1px solid var(--border);color:var(--muted);font-size:.84rem}
+  @media (max-width:860px){.builder-grid,.rule-grid,.end-grid{grid-template-columns:1fr}}
+  @media (max-width:520px){.shell{padding:14px 12px 44px}.card{padding:14px}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to game</a>
+<div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+<header class="topbar">
+  <div class="nav">
+    <div class="brand"><div class="hex" aria-hidden="true">R</div><div>Least Privilege: RBAC Policy Builder</div></div>
+    <div class="nav-right">
+      <span class="pill">CYB 400 · Week 7 · optional practice</span>
+      <a class="btn-ghost" href="../">← All games</a>
+      <button type="button" id="btn-restart-top" class="btn-ghost" hidden>Restart</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="shell">
+  <section id="screen-start" class="card">
+    <span class="pill">Optional · Ungraded · Runs offline · No data collected</span>
+    <h1>Grant just enough access — and nothing more.</h1>
+    <p class="lead">Kubernetes RBAC is <strong>purely additive</strong>: there are no "deny" rules. Every extra resource, verb, or cluster-wide binding widens the blast radius if a ServiceAccount token is leaked. Build the minimal RBAC manifest for each engineering ticket and watch the live YAML update.</p>
+    <div class="rule-grid">
+      <div class="rule"><b>1. Scope tightly</b>Prefer a namespaced <code>Role + RoleBinding</code> unless the resource is cluster-scoped (like <code>nodes</code>) or truly needed across all namespaces.</div>
+      <div class="rule"><b>2. Pick exact API groups</b>Core objects (<code>pods</code>, <code>secrets</code>, <code>services</code>, <code>nodes</code>) live in <code>""</code>. Deployments live in <code>"apps"</code>.</div>
+      <div class="rule"><b>3. Avoid wildcards &amp; secrets</b>Never grant <code>*</code>, <code>delete</code>, or <code>secrets</code> unless explicitly required. Use <code>resourceNames</code> for single-object <code>get</code>.</div>
+    </div>
+    <p class="small muted">5 rounds · About 10–15 minutes · Keyboard: Tab/Space toggle chips, <kbd>H</kbd> hint, <kbd>Enter</kbd> continue after approval.</p>
+    <div class="toolbar"><button type="button" id="btn-start" class="btn-primary">Start RBAC Audit</button></div>
+  </section>
+
+  <section id="screen-game" hidden>
+    <div class="hud">
+      <div><strong id="r-kicker">Round 1 of 5</strong> · <span id="r-score" class="muted">Score: 100</span></div>
+      <div class="progress" aria-hidden="true"><div id="r-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <h2 id="r-title"></h2>
+      <div class="ticket" id="r-ticket"></div>
+      <div class="builder-grid">
+        <div>
+          <div class="group">
+            <div class="group-title">1. Scope &amp; Binding Kind</div>
+            <div class="toggles" id="g-scope"></div>
+          </div>
+          <div class="group">
+            <div class="group-title">2. API Group (<code>apiGroups</code>)</div>
+            <div class="toggles" id="g-api"></div>
+          </div>
+          <div class="group">
+            <div class="group-title">3. Resources (<code>resources</code>)</div>
+            <div class="toggles" id="g-res"></div>
+          </div>
+          <div class="group">
+            <div class="group-title">4. Verbs (<code>verbs</code>)</div>
+            <div class="toggles" id="g-verbs"></div>
+          </div>
+          <div class="group" id="g-rn-wrap" hidden>
+            <div class="group-title">5. Optional Object Restriction (<code>resourceNames</code>)</div>
+            <div class="toggles" id="g-rn"></div>
+          </div>
+          <div class="toolbar">
+            <button type="button" id="btn-eval" class="btn-primary">Evaluate RBAC Manifest</button>
+            <button type="button" id="btn-hint" class="btn-ghost">Show hint (H)</button>
+          </div>
+          <div id="hint-box" class="hint-box" hidden></div>
+        </div>
+        <div>
+          <h3>Live RBAC YAML Preview</h3>
+          <div id="yaml-preview" class="yaml" tabindex="0" aria-label="Live RBAC YAML preview"></div>
+        </div>
+      </div>
+      <div id="feedback" class="feedback" hidden>
+        <div id="fb-text"></div>
+        <ul id="fb-list" class="check-list small"></ul>
+        <div class="toolbar"><button type="button" id="btn-next" class="btn-primary" hidden>Next Ticket (Enter)</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-end" class="card" hidden>
+    <span class="pill">Audit Complete</span>
+    <h2>RBAC Least-Privilege Summary</h2>
+    <div class="end-grid">
+      <div class="rule">
+        <div class="score-big" id="end-score">100</div>
+        <p id="end-summary" class="muted"></p>
+        <h3>Key Takeaways</h3>
+        <ul class="check-list small">
+          <li>Kubernetes RBAC is additive only — every unnecessary verb or resource is a permanent attack surface.</li>
+          <li><code>Role + RoleBinding</code> confines permissions to one namespace; <code>ClusterRole + ClusterRoleBinding</code> is for cluster-scoped resources like <code>nodes</code>.</li>
+          <li>Subresources like <code>pods/log</code> must be explicitly granted (never grant <code>pods/exec</code> to a log reader!).</li>
+          <li><code>resourceNames</code> restricts <code>get</code>/<code>update</code>/<code>patch</code>/<code>delete</code> to named objects, but cannot filter <code>list</code> or <code>watch</code>.</li>
+        </ul>
+      </div>
+      <div class="rule">
+        <h3>Verify RBAC on a Real Cluster</h3>
+        <p class="small muted">Playing a game is optional practice, not evidence of skill. Test real ServiceAccount permissions in your CYB 400 lab:</p>
+        <ul class="check-list small">
+          <li><code>kubectl auth can-i get pods/log -n app-prod --as=system:serviceaccount:app-prod:log-shipper</code></li>
+          <li><code>kubectl auth can-i --list -n payments --as=system:serviceaccount:payments:billing-api</code></li>
+          <li><code>kubectl get rolebindings,clusterrolebindings -A</code> — audit who holds elevated roles.</li>
+          <li><code>kubectl describe clusterrolebinding &lt;name&gt;</code> — verify subjects and referenced role.</li>
+        </ul>
+        <div class="toolbar">
+          <button type="button" id="btn-replay" class="btn-primary">Play Again</button>
+          <a class="btn-ghost" href="../">Back to All Games</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>CYB 400 Kubernetes Administration and Security · Optional, ungraded practice · Synthetic manifests · No login, cookies, or tracking.</footer>
+
+<script>
+'use strict';
+const ROUNDS = [
+  {
+    title: 'Ticket 1: Namespace Log Shipper',
+    sa: 'log-shipper', ns: 'app-prod',
+    ticket: '<strong>Request:</strong> ServiceAccount <code>log-shipper</code> in namespace <code>app-prod</code> needs to <strong>read Pod metadata and container logs</strong> in <code>app-prod</code> only. It must not exec into containers, modify Pods, or read Secrets.',
+    hint: 'Use a namespaced Role + RoleBinding, core API group "", resources "pods" and "pods/log", and read-only verbs "get" and "list".',
+    opts: {
+      scope: ['Role + RoleBinding', 'ClusterRole + ClusterRoleBinding'],
+      api: ['"" (core)', 'apps', '*'],
+      res: ['pods', 'pods/log', 'pods/exec', 'secrets', '*'],
+      verbs: ['get', 'list', 'watch', 'delete', '*']
+    },
+    req: { scope: 'Role + RoleBinding', api: ['"" (core)'], res: ['pods', 'pods/log'], verbs: ['get', 'list'], allowOptionalVerbs: ['watch'] },
+    prefill: null,
+    rnOpt: null,
+    learn: 'Granting pods and pods/log with get/list inside a namespaced Role lets the collector ship logs without exposing pods/exec or cluster-wide secrets.'
+  },
+  {
+    title: 'Ticket 2: Staging Deployment Rollout Bot',
+    sa: 'ci-deployer', ns: 'staging',
+    ticket: '<strong>Request:</strong> ServiceAccount <code>ci-deployer</code> in namespace <code>staging</code> needs to <strong>inspect and patch Deployments</strong> to roll out new container images. It should not delete Deployments or touch Secrets.',
+    hint: 'Deployments live in the "apps" API group (not core ""). Keep it scoped to namespace staging with get, list, and patch.',
+    opts: {
+      scope: ['Role + RoleBinding', 'ClusterRole + ClusterRoleBinding'],
+      api: ['"" (core)', 'apps', 'batch'],
+      res: ['deployments', 'pods', 'secrets', '*'],
+      verbs: ['get', 'list', 'patch', 'delete', '*']
+    },
+    req: { scope: 'Role + RoleBinding', api: ['apps'], res: ['deployments'], verbs: ['get', 'list', 'patch'], allowOptionalVerbs: ['watch'] },
+    prefill: null,
+    rnOpt: null,
+    learn: 'Deployments belong to apiGroup "apps". Limiting verbs to get, list, and patch lets CI update image tags without granting destructive delete or secret access.'
+  },
+  {
+    title: 'Ticket 3: Cluster Node Health Monitor',
+    sa: 'node-watcher', ns: 'monitoring',
+    ticket: '<strong>Request:</strong> ServiceAccount <code>node-watcher</code> runs in namespace <code>monitoring</code>, and needs read-only streaming access to monitor <strong>Node status across the cluster</strong>.',
+    hint: 'Nodes are cluster-scoped resources (they do not belong to any namespace), so a namespaced Role cannot grant access to nodes. Use get, list, and watch.',
+    opts: {
+      scope: ['Role + RoleBinding', 'ClusterRole + ClusterRoleBinding'],
+      api: ['"" (core)', 'apps', '*'],
+      res: ['nodes', 'pods', 'secrets'],
+      verbs: ['get', 'list', 'watch', 'patch', 'delete']
+    },
+    req: { scope: 'ClusterRole + ClusterRoleBinding', api: ['"" (core)'], res: ['nodes'], verbs: ['get', 'list', 'watch'], allowOptionalVerbs: [] },
+    prefill: null,
+    rnOpt: null,
+    learn: 'Because Nodes are non-namespaced (cluster-scoped), you need a ClusterRole + ClusterRoleBinding — still restricted strictly to the "nodes" resource and read-only verbs.'
+  },
+  {
+    title: 'Ticket 4: Single-Secret Reader (resourceNames)',
+    sa: 'billing-api', ns: 'payments',
+    ticket: '<strong>Request:</strong> ServiceAccount <code>billing-api</code> in namespace <code>payments</code> must read <strong>only one specific Secret named <code>db-creds</code></strong> — and must NOT be able to list or read other Secrets in <code>payments</code>.',
+    hint: 'In Kubernetes RBAC, resourceNames only applies to verbs like get (NOT list or watch). Select Role + RoleBinding, core "", secrets, ONLY verb "get", and enable resourceNames: ["db-creds"].',
+    opts: {
+      scope: ['Role + RoleBinding', 'ClusterRole + ClusterRoleBinding'],
+      api: ['"" (core)', 'apps'],
+      res: ['secrets', 'configmaps', 'pods'],
+      verbs: ['get', 'list', 'watch', 'patch']
+    },
+    req: { scope: 'Role + RoleBinding', api: ['"" (core)'], res: ['secrets'], verbs: ['get'], allowOptionalVerbs: [], rn: 'db-creds' },
+    prefill: null,
+    rnOpt: 'db-creds',
+    learn: 'Pairing verb "get" with resourceNames: ["db-creds"] prevents the ServiceAccount from enumerating or reading unrelated Secrets in the same namespace.'
+  },
+  {
+    title: 'Ticket 5: Remediate an Over-Privileged Audit Bot',
+    sa: 'inventory-bot', ns: 'prod',
+    ticket: '<strong>Audit Finding:</strong> Someone gave <code>inventory-bot</code> cluster-admin-style wildcards (<code>*</code>)! Trim this pre-filled manifest down so it can only <strong>read (<code>get</code>, <code>list</code>) Pods and Services in namespace <code>prod</code></strong>.',
+    hint: 'Switch from ClusterRoleBinding to Role + RoleBinding, replace "*" with core "", replace "*" resources with pods and services, and replace "*" verbs with get and list.',
+    opts: {
+      scope: ['Role + RoleBinding', 'ClusterRole + ClusterRoleBinding'],
+      api: ['"" (core)', 'apps', '*'],
+      res: ['pods', 'services', 'secrets', '*'],
+      verbs: ['get', 'list', 'watch', 'delete', '*']
+    },
+    req: { scope: 'Role + RoleBinding', api: ['"" (core)'], res: ['pods', 'services'], verbs: ['get', 'list'], allowOptionalVerbs: ['watch'] },
+    prefill: { scope: 'ClusterRole + ClusterRoleBinding', api: ['*'], res: ['*'], verbs: ['*'], rn: false },
+    rnOpt: null,
+    learn: 'Eliminating wildcards (*) and narrowing ClusterRoleBinding to a namespaced RoleBinding dramatically reduces lateral-movement risk if the bot token leaks.'
+  }
+];
+
+let state = { round: 0, score: 100, firstTry: 0, solved: false, tried: 0 };
+let sel = { scope: '', api: new Set(), res: new Set(), verbs: new Set(), rn: false };
+
+const $ = function(id){ return document.getElementById(id); };
+const announce = function(msg){ const el = $('live'); el.textContent = ''; setTimeout(function(){ el.textContent = msg; }, 25); };
+
+function showScreen(name) {
+  ['start', 'game', 'end'].forEach(function(s){ $('screen-' + s).hidden = (s !== name); });
+  $('btn-restart-top').hidden = (name !== 'game');
+}
+
+function startGame() {
+  state = { round: 0, score: 100, firstTry: 0, solved: false, tried: 0 };
+  showScreen('game');
+  renderRound();
+}
+
+function makeToggle(label, pressed, danger, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tog' + (danger ? ' danger' : '');
+  b.textContent = label;
+  b.setAttribute('aria-pressed', String(pressed));
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function renderRound() {
+  const r = ROUNDS[state.round];
+  state.solved = false;
+  state.tried = 0;
+  sel = r.prefill
+    ? { scope: r.prefill.scope, api: new Set(r.prefill.api), res: new Set(r.prefill.res), verbs: new Set(r.prefill.verbs), rn: !!r.prefill.rn }
+    : { scope: 'Role + RoleBinding', api: new Set(), res: new Set(), verbs: new Set(), rn: false };
+
+  $('r-kicker').textContent = 'Round ' + (state.round + 1) + ' of ' + ROUNDS.length;
+  $('r-score').textContent = 'Score: ' + state.score;
+  $('r-bar').style.width = ((state.round / ROUNDS.length) * 100) + '%';
+  $('r-title').textContent = r.title;
+  $('r-ticket').innerHTML = r.ticket;
+  $('hint-box').hidden = true;
+  $('hint-box').textContent = r.hint;
+  $('btn-hint').textContent = 'Show hint (H)';
+  $('feedback').hidden = true;
+  $('btn-next').hidden = true;
+  $('btn-eval').disabled = false;
+
+  renderControls();
+  renderYaml();
+  announce(r.title);
+}
+
+function renderControls() {
+  const r = ROUNDS[state.round];
+  const gScope = $('g-scope'); gScope.innerHTML = '';
+  r.opts.scope.forEach(function(s){
+    gScope.appendChild(makeToggle(s, sel.scope === s, s.startsWith('Cluster'), function(){
+      sel.scope = s; renderControls(); renderYaml();
+    }));
+  });
+
+  const fillMulti = function(elId, list, set) {
+    const el = $(elId); el.innerHTML = '';
+    list.forEach(function(item){
+      const danger = item === '*' || item === 'secrets' || item === 'pods/exec' || item === 'delete';
+      el.appendChild(makeToggle(item, set.has(item), danger, function(){
+        if (set.has(item)) set.delete(item); else set.add(item);
+        renderControls(); renderYaml();
+      }));
+    });
+  };
+  fillMulti('g-api', r.opts.api, sel.api);
+  fillMulti('g-res', r.opts.res, sel.res);
+  fillMulti('g-verbs', r.opts.verbs, sel.verbs);
+
+  const rnWrap = $('g-rn-wrap');
+  if (r.rnOpt) {
+    rnWrap.hidden = false;
+    const gRn = $('g-rn'); gRn.innerHTML = '';
+    gRn.appendChild(makeToggle('resourceNames: ["' + r.rnOpt + '"]', sel.rn, false, function(){
+      sel.rn = !sel.rn; renderControls(); renderYaml();
+    }));
+  } else {
+    rnWrap.hidden = true;
+  }
+}
+
+function renderYaml() {
+  const r = ROUNDS[state.round];
+  const isCluster = sel.scope.startsWith('Cluster');
+  const roleKind = isCluster ? 'ClusterRole' : 'Role';
+  const bindKind = isCluster ? 'ClusterRoleBinding' : 'RoleBinding';
+  const apis = Array.from(sel.api).map(function(a){ return a.startsWith('""') ? '""' : '"' + a + '"'; });
+  const res = Array.from(sel.res).map(function(x){ return '"' + x + '"'; });
+  const verbs = Array.from(sel.verbs).map(function(x){ return '"' + x + '"'; });
+  const nsLine = isCluster ? '' : '\n  <span class="yk">namespace:</span> <span class="ys">' + r.ns + '</span>';
+  const rnLine = (r.rnOpt && sel.rn) ? '\n  <span class="yk">resourceNames:</span> [<span class="yv">"' + r.rnOpt + '"</span>]' : '';
+  $('yaml-preview').innerHTML = [
+    '<span class="yc"># Generated RBAC manifest for ' + r.sa + '</span>',
+    '<span class="yk">apiVersion:</span> <span class="ys">rbac.authorization.k8s.io/v1</span>',
+    '<span class="yk">kind:</span> <span class="yv">' + roleKind + '</span>',
+    '<span class="yk">metadata:</span>',
+    '  <span class="yk">name:</span> <span class="ys">' + r.sa + '-role</span>' + nsLine,
+    '<span class="yk">rules:</span>',
+    '- <span class="yk">apiGroups:</span> [' + (apis.length ? apis.join(', ') : '<span class="yc">/* select */</span>') + ']',
+    '  <span class="yk">resources:</span> [' + (res.length ? res.join(', ') : '<span class="yc">/* select */</span>') + ']' + rnLine,
+    '  <span class="yk">verbs:</span> [' + (verbs.length ? verbs.join(', ') : '<span class="yc">/* select */</span>') + ']',
+    '---',
+    '<span class="yk">apiVersion:</span> <span class="ys">rbac.authorization.k8s.io/v1</span>',
+    '<span class="yk">kind:</span> <span class="yv">' + bindKind + '</span>',
+    '<span class="yk">metadata:</span>',
+    '  <span class="yk">name:</span> <span class="ys">' + r.sa + '-binding</span>' + nsLine,
+    '<span class="yk">subjects:</span>',
+    '- <span class="yk">kind:</span> <span class="ys">ServiceAccount</span>',
+    '  <span class="yk">name:</span> <span class="ys">' + r.sa + '</span>',
+    '  <span class="yk">namespace:</span> <span class="ys">' + r.ns + '</span>',
+    '<span class="yk">roleRef:</span>',
+    '  <span class="yk">apiGroup:</span> <span class="ys">rbac.authorization.k8s.io</span>',
+    '  <span class="yk">kind:</span> <span class="yv">' + roleKind + '</span>',
+    '  <span class="yk">name:</span> <span class="ys">' + r.sa + '-role</span>'
+  ].join('\n');
+}
+
+function evaluate() {
+  if (state.solved) return;
+  const r = ROUNDS[state.round];
+  const req = r.req;
+  const issues = [];
+
+  if (sel.scope !== req.scope) {
+    issues.push(req.scope.startsWith('Cluster')
+      ? 'Scope too narrow: this resource is cluster-scoped, so you need ClusterRole + ClusterRoleBinding.'
+      : 'Over-privileged scope: use a namespaced Role + RoleBinding instead of ClusterRoleBinding.');
+  }
+  const missingApi = req.api.filter(function(x){ return !sel.api.has(x); });
+  const extraApi = Array.from(sel.api).filter(function(x){ return req.api.indexOf(x) === -1; });
+  if (missingApi.length) issues.push('Missing API group: ' + missingApi.join(', ') + '.');
+  if (extraApi.length) issues.push('Unnecessary API group(s): ' + extraApi.join(', ') + '.');
+
+  const missingRes = req.res.filter(function(x){ return !sel.res.has(x); });
+  const extraRes = Array.from(sel.res).filter(function(x){ return req.res.indexOf(x) === -1; });
+  if (missingRes.length) issues.push('Missing required resource(s): ' + missingRes.join(', ') + '.');
+  if (extraRes.length) issues.push('Over-privileged resource(s) granted: ' + extraRes.join(', ') + '.');
+
+  const missingVerbs = req.verbs.filter(function(x){ return !sel.verbs.has(x); });
+  const allowedVerbs = new Set(req.verbs.concat(req.allowOptionalVerbs || []));
+  const extraVerbs = Array.from(sel.verbs).filter(function(x){ return !allowedVerbs.has(x); });
+  if (missingVerbs.length) issues.push('Missing required verb(s): ' + missingVerbs.join(', ') + '.');
+  if (extraVerbs.length) issues.push('Over-privileged verb(s) granted: ' + extraVerbs.join(', ') + '.');
+
+  if (req.rn && !sel.rn) {
+    issues.push('Missing resourceNames restriction: enable resourceNames: ["' + req.rn + '"] so other Secrets in ' + r.ns + ' stay protected.');
+  }
+
+  const fb = $('feedback');
+  fb.hidden = false;
+  const list = $('fb-list');
+  list.innerHTML = '';
+
+  if (issues.length === 0) {
+    state.solved = true;
+    if (state.tried === 0) state.firstTry++;
+    fb.className = 'feedback ok';
+    $('fb-text').innerHTML = '<strong>Least-privilege manifest approved!</strong> ' + r.learn;
+    $('btn-next').hidden = false;
+    $('btn-next').textContent = state.round === ROUNDS.length - 1 ? 'View Audit Summary (Enter)' : 'Next Ticket (Enter)';
+    $('btn-eval').disabled = true;
+    $('r-bar').style.width = (((state.round + 1) / ROUNDS.length) * 100) + '%';
+    announce('Approved! ' + r.learn);
+    $('btn-next').focus();
+  } else {
+    state.tried++;
+    state.score = Math.max(40, state.score - 6);
+    $('r-score').textContent = 'Score: ' + state.score;
+    fb.className = 'feedback bad';
+    $('fb-text').innerHTML = '<strong>Needs revision before merge:</strong>';
+    issues.forEach(function(msg){
+      const li = document.createElement('li'); li.textContent = msg; list.appendChild(li);
+    });
+    announce('Needs revision. ' + issues.join(' '));
+  }
+}
+
+function nextRound() {
+  if (!state.solved) return;
+  if (state.round + 1 < ROUNDS.length) {
+    state.round++;
+    renderRound();
+  } else {
+    showScreen('end');
+    $('end-score').textContent = state.score + ' / 100';
+    $('end-summary').textContent = 'You built least-privilege RBAC manifests for all ' + ROUNDS.length + ' tickets (' + state.firstTry + ' of ' + ROUNDS.length + ' approved on the first try).';
+    announce('Audit complete. Score ' + state.score + ' out of 100.');
+  }
+}
+
+$('btn-start').addEventListener('click', startGame);
+$('btn-restart-top').addEventListener('click', startGame);
+$('btn-replay').addEventListener('click', startGame);
+$('btn-eval').addEventListener('click', evaluate);
+$('btn-next').addEventListener('click', nextRound);
+$('btn-hint').addEventListener('click', function(){
+  const h = $('hint-box');
+  h.hidden = !h.hidden;
+  $('btn-hint').textContent = h.hidden ? 'Show hint (H)' : 'Hide hint (H)';
+});
+
+document.addEventListener('keydown', function(e){
+  if ($('screen-game').hidden) return;
+  if (e.key.toLowerCase() === 'h') $('btn-hint').click();
+  else if (e.key === 'Enter' && state.solved) { e.preventDefault(); nextRound(); }
+});
+</script>
+</body>
+</html>
